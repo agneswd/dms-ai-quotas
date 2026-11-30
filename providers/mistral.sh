@@ -88,7 +88,7 @@ fetch_mistral() {
                     if ($sub | type) != "object" then null
                     elif $sub.enterprise == true then "Enterprise"
                     else
-                        (($sub.plan_name // "") | ascii_upcase) as $p |
+                        ($sub.plan_name | if type == "string" then ascii_upcase else "" end) as $p |
                         ({"FREE": "Free", "INDIVIDUAL": "Pro", "EDU": "Student", "TEAM": "Team"}[$p]
                          // (if $p == "" then null else $sub.plan_name end))
                     end;
