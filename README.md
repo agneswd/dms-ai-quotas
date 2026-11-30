@@ -39,7 +39,7 @@ Monitor Claude, Codex, GitHub Copilot, OpenCode Go, Z.ai, Kimi Code, DeepSeek, O
 - DMS 2.0.0 or newer. For DankMaterialShell 1.x, clone the `v1.11.1` tag of AI Quotas: `git clone --branch v1.11.1 https://github.com/agneswd/dms-ai-quotas ~/.config/DankMaterialShell/plugins/aiQuotas`.
 - `curl` and `jq`
 - Optional: `sqlite3`, to read the newest OpenCode Go key from `opencode.db`
-- Optional: `secret-tool` from libsecret, to read the `agy` sign-in for Antigravity
+- Optional: `secret-tool` from libsecret, to read the `agy` sign-in for Antigravity and the Mistral Vibe key
 - Optional: GitHub CLI (`gh`), to read a GitHub token for Copilot
 
 ## Install
