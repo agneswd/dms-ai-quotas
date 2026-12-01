@@ -67,7 +67,7 @@ run_fetch '{"code":200,"data":{"limits":[{"type":"SOMETHING_NEW","percentage":10
 run_fetch '{"code":1001,"success":false,"msg":"Authorization Token Missing"}' | jq -e '
     .zai.status == "error" and .zai.reason == "auth_expired"
     and (.zai.error | contains("Authorization Token Missing"))' >/dev/null
-run_fetch '{"code":500,"success":false,"msg":"busy"}' | jq -e '.zai.reason == "api_error"' >/dev/null
+run_fetch '{"code":500,"success":false,"msg":"busy"}' | jq -e '.zai.reason == "http_error"' >/dev/null
 run_fetch '{"data":{}}' | jq -e '.zai.status == "error"' >/dev/null
 
 run_fetch '{}' 401 | jq -e '.zai.reason == "auth_expired"' >/dev/null

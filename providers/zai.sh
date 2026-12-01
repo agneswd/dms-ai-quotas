@@ -62,11 +62,17 @@ fetch_zai() {
                     end | clamp_pct;
                 . as $root |
                 if .success == false or ((.code // 200) | tostring) != "200" then
-                    {
-                        status: "error",
-                        reason: (if ((.code | tostring) | test("^(401|100[0-9])$")) then "auth_expired" else "api_error" end),
-                        error: ("Z.ai rejected the request: " + (.msg // .message // "unknown error") + ". Check the key in plugin settings.")
-                    }
+                    (.code | tostring) as $code |
+                    (.msg // .message // "unknown error") as $msg |
+                    # A 5xx code is a server fault, so it counts as transient like HTTP 5xx.
+                    if ($code | test("^(401|100[0-9])$")) then
+                        {status: "error", reason: "auth_expired",
+                         error: ("Z.ai rejected this API key: " + $msg + ". Check the key in plugin settings.")}
+                    elif ($code | test("^5[0-9][0-9]$")) then
+                        {status: "error", reason: "http_error", error: ("Z.ai reported a server error: " + $msg + ". Try again shortly.")}
+                    else
+                        {status: "error", reason: "api_error", error: ("Z.ai rejected the request: " + $msg + ".")}
+                    end
                 elif (.data.limits | type) != "array" then error("no limits")
                 else
                     [
