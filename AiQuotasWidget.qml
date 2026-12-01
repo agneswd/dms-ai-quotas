@@ -308,7 +308,8 @@ PluginComponent {
         for (var i = 0; i < rows.length; i++) {
             var group = rows[i].group || "Antigravity Models"
             if (!byGroup[group]) {
-                byGroup[group] = { title: group, notice: null, rows: [] }
+                // The provider notice, such as stale data, goes on the first card.
+                byGroup[group] = { title: group, notice: sections.length === 0 ? providerNotice(id) : null, rows: [] }
                 sections.push(byGroup[group])
             }
             byGroup[group].rows.push(rows[i])
