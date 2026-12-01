@@ -102,6 +102,6 @@ out=$(printf '%s' "$out" | jq -c --argjson prev "${prev:-"{}"}" --argjson now "$
             | expire_windows($now))
     end)') || exit 2
 
-tmp="$cache.tmp.$$"
-printf '%s' "$out" > "$tmp" && mv -f "$tmp" "$cache"
+tmp=$(mktemp "$(dirname "$cache")/.usage.XXXXXX") || exit 2
+printf '%s' "$out" > "$tmp" && mv -f "$tmp" "$cache" || rm -f "$tmp"
 printf '%s' "$out"
