@@ -233,8 +233,8 @@ fetch_claude() {
     elif [ -n "$claude_error" ]; then
         printf '%s\n' "$claude_error"
     elif [ -n "$access_token" ]; then
-        aiq_status unavailable usage_pending "Claude usage data is not available yet. Send a Claude Code message, then refresh AI Quotas."
+        aiq_status unavailable usage_pending "Claude usage data is not available yet. Send a Claude Code message."
     else
-        aiq_status unavailable not_authenticated "Claude is not logged in. Run claude in a terminal and sign in, then refresh AI Quotas."
+        aiq_status unavailable not_authenticated "Claude is not logged in. Run claude in a terminal and sign in."
     fi
 }

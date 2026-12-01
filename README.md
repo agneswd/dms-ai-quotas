@@ -111,7 +111,7 @@ If you already use a custom status line, merge the two `rate_limits` fields from
 
 Sign in with `codex login` and `grok login`. The plugin reads `CODEX_HOME/auth.json` (default `~/.codex/auth.json`) and `GROK_HOME/auth.json` (default `~/.grok/auth.json`).
 
-On each turn, Codex writes its current limits to its session files in `CODEX_HOME/sessions`. The plugin reads the newest one, so Codex usage shows a few seconds after a turn. The plugin asks the Codex usage API at most once a minute, or when you refresh manually.
+On each turn, Codex writes its current limits to its session files in `CODEX_HOME/sessions`. The plugin reads the newest one, so Codex usage shows a few seconds after a turn. The plugin asks the Codex usage API at most once a minute, or when a plugin setting changes.
 
 ### GitHub Copilot
 

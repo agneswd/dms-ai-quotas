@@ -73,7 +73,7 @@ antigravity_token() {
 # the error to show, and the last good answer stays.
 antigravity_poll_api() {
     if ! antigravity_token; then
-        result=$(aiq_status unavailable not_authenticated "Antigravity is not signed in, or its sign-in expired. Use agy or T3 Code once, then refresh AI Quotas.")
+        result=$(aiq_status unavailable not_authenticated "Antigravity is not signed in, or its sign-in expired. Use agy or T3 Code once.")
     else
         headers=$(aiq_headers antigravity "Authorization: Bearer $access_token")
         body=$(jq -cn --arg p "$project" 'if $p == "" then {} else {project: $p} end')
@@ -103,7 +103,7 @@ antigravity_poll_api() {
         else
             case "$first_code" in
                 2??) result=$(aiq_status error "" "Antigravity did not return usable quota information.") ;;
-                401) result=$(aiq_status error auth_expired "Antigravity sign-in expired. Use agy or T3 Code once, then refresh AI Quotas.") ;;
+                401) result=$(aiq_status error auth_expired "Antigravity sign-in expired. Use agy or T3 Code once.") ;;
                 403) result=$(aiq_status error access_denied "Antigravity quota access was denied for this account.") ;;
                 *) result=$(aiq_http_failure "$first_code" "the Antigravity quota service") ;;
             esac

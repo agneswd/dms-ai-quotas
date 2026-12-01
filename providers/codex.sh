@@ -98,7 +98,7 @@ codex_poll_api() {
                   end
             ' --argjson now "$now")
             ;;
-        401) result=$(aiq_status error auth_expired "Codex login expired. Run codex login again, then refresh AI Quotas.") ;;
+        401) result=$(aiq_status error auth_expired "Codex login expired. Run codex login again.") ;;
         403) result=$(aiq_status error access_denied "Codex usage access was denied for this account.") ;;
         *) result=$(aiq_http_failure "$http_code" "the Codex usage service") ;;
     esac
@@ -119,7 +119,7 @@ fetch_codex() {
     access_token="" account_id=""
     eval "$(jq -r '.tokens // {} | @sh "access_token=\(.access_token // "") account_id=\(.account_id // "")"' "$auth" 2>/dev/null)"
     if [ -z "$access_token" ]; then
-        aiq_status unavailable not_authenticated "Codex is not logged in. Run codex login in a terminal, then refresh AI Quotas."
+        aiq_status unavailable not_authenticated "Codex is not logged in. Run codex login in a terminal."
         return
     fi
 
