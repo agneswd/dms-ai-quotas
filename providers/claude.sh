@@ -12,7 +12,7 @@
 # once a minute and honors Retry-After on HTTP 429. Claude Code uses the same
 # endpoint, so the module stays quiet when it is not needed.
 #
-# A window whose reset time has passed shows as unused, so old data stays correct.
+# A login or access error from the API shows until a newer snapshot arrives.
 #
 # Env: CLAUDE_CONFIG_DIR, CLAUDE_USAGE_FILE, CLAUDE_FALLBACK_STATE_FILE
 
@@ -82,7 +82,8 @@ claude_used_since() {
 }
 
 # Ask the usage API. On success, store the snapshot in the poll state. Always
-# store when to ask next. Sets claude_error when the request fails.
+# store when to ask next, and a login or access error to show until a newer
+# snapshot arrives. Sets claude_error when the request fails.
 claude_poll_api() {
     response_headers="$auth_dir/claude-response"
     headers=$(aiq_headers claude "Authorization: Bearer $access_token")
@@ -92,6 +93,7 @@ claude_poll_api() {
         -H "User-Agent: dms-ai-quotas"
     retry_at=0
     entries=null
+    stored_error=null
 
     case "$http_code" in
         2??)
@@ -104,11 +106,13 @@ claude_poll_api() {
             ;;
         401)
             retry_at=$((now + 300))
-            claude_error=$(aiq_status error auth_expired "Claude login expired. Start Claude Code to refresh it, then refresh AI Quotas.")
+            claude_error=$(aiq_status error auth_expired "Claude login expired. Start Claude Code to refresh it.")
+            stored_error=$claude_error
             ;;
         403)
             retry_at=$((now + 3600))
             claude_error=$(aiq_status error access_denied "Claude usage access was denied for this account.")
+            stored_error=$claude_error
             ;;
         429)
             retry_after=$(sed -n 's/^[Rr]etry-[Aa]fter:[[:space:]]*//p' "$response_headers" | tr -d '\r' | tail -n 1)
@@ -129,18 +133,12 @@ claude_poll_api() {
     old=$(jq -c 'select(type == "object")' "$poll_state" 2>/dev/null)
     tmp=$(mktemp "$(dirname "$poll_state")/.claude-poll.XXXXXX") || return
     jq -c -n --argjson old "${old:-"{}"}" --argjson now "$now" --argjson retry "$retry_at" \
-        --argjson entries "$entries" --arg account "$account" '
-        $old + {checked_at: $now, retry_at: $retry}
+        --argjson entries "$entries" --arg account "$account" --argjson error "$stored_error" '
+        $old + {checked_at: $now, retry_at: $retry,
+                error: (if $error == null then null else {at: $now, account: $account, result: $error} end)}
         + (if $entries == null then {}
            else {captured_at: $now, account: $account, entries: $entries} end)
     ' > "$tmp" && mv "$tmp" "$poll_state" || rm -f "$tmp"
-}
-
-# Read a non-negative integer field from a JSON file, or 0.
-claude_int() {
-    _value=$(jq -r "$1 // 0 | floor" "$2" 2>/dev/null)
-    case "$_value" in ''|*[!0-9]*) _value=0 ;; esac
-    printf '%s' "$_value"
 }
 
 fetch_claude() {
@@ -152,15 +150,18 @@ fetch_claude() {
     fi
     projects_dir="$config_dir/projects"
     creds="$config_dir/.credentials.json"
-    access_token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds" 2>/dev/null)
-    account=$(jq -r '.oauthAccount.accountUuid // empty' "$global_config" 2>/dev/null)
+    # One jq run per file: .claude.json can be large, and the local refresh runs often.
+    access_token="" login_type="" login_tier="" account="" plan_type="" plan_tier=""
+    eval "$(jq -r '.claudeAiOauth // {} | @sh "access_token=\(.accessToken // "")
+        login_type=\(.subscriptionType // "") login_tier=\(.rateLimitTier // "")"' "$creds" 2>/dev/null)"
     # Claude Code refreshes the profile in .claude.json. The credentials keep the
     # plan from login time, so they are only the fallback.
-    plan_type=$(jq -r '.oauthAccount.organizationType // empty | sub("^claude_"; "")' "$global_config" 2>/dev/null)
-    plan_tier=$(jq -r '.oauthAccount | .userRateLimitTier // .organizationRateLimitTier // empty' "$global_config" 2>/dev/null)
+    eval "$(jq -r '.oauthAccount // {} | @sh "account=\(.accountUuid // "")
+        plan_type=\(.organizationType // "" | tostring | sub("^claude_"; ""))
+        plan_tier=\(.userRateLimitTier // .organizationRateLimitTier // "")"' "$global_config" 2>/dev/null)"
     if [ -z "$plan_type" ]; then
-        plan_type=$(jq -r '.claudeAiOauth.subscriptionType // empty' "$creds" 2>/dev/null)
-        plan_tier=$(jq -r '.claudeAiOauth.rateLimitTier // empty' "$creds" 2>/dev/null)
+        plan_type=$login_type
+        plan_tier=$login_tier
     fi
     plan=$(claude_plan_name "$plan_type" "$plan_tier")
 
@@ -172,13 +173,19 @@ fetch_claude() {
     snapshots=$(claude_snapshots)
     newest=$(printf '%s' "$snapshots" | jq 'map(.captured_at) | max // 0 | floor')
     age=$((now - newest))
+    # Use only matters for data at least a minute old, so skip the transcript scan before that.
     used=0
-    claude_used_since "$newest" && used=1
+    [ "$age" -lt 60 ] || ! claude_used_since "$newest" || used=1
+
+    retry_at=0 checked_at=0
+    eval "$(jq -r '@sh "retry_at=\(.retry_at // 0 | floor) checked_at=\(.checked_at // 0 | floor)"' \
+        "$poll_state" 2>/dev/null)"
+    case "$retry_at$checked_at" in *[!0-9]*) retry_at=0 checked_at=0 ;; esac
 
     claude_error=""
     if [ -n "$access_token" ] &&
-       [ "$now" -ge "$(claude_int .retry_at "$poll_state")" ] &&
-       [ $((now - $(claude_int .checked_at "$poll_state"))) -ge 60 ] &&
+       [ "$now" -ge "$retry_at" ] &&
+       [ $((now - checked_at)) -ge 60 ] &&
        { [ "$age" -ge 900 ] || { [ "$used" = 1 ] && [ "$age" -ge 60 ]; }; }; then
         claude_poll_api
         [ -n "$claude_error" ] || {
@@ -189,9 +196,18 @@ fetch_claude() {
         }
     fi
 
+    # A stored login or access error newer than every snapshot wins, also while
+    # the module waits to ask again.
+    stored_error=$(jq -c --arg account "$account" --argjson newest "$newest" '
+        .error | select(. != null and .account == $account and .at > $newest) | .result' "$poll_state" 2>/dev/null)
+    if [ -n "$stored_error" ]; then
+        printf '%s\n' "$stored_error"
+        return
+    fi
+
     # The newest full snapshot (Claude Code or oauth) is the base. A newer status
     # line snapshot replaces its windows, because it has no model-scoped limits.
-    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" --argjson now "$now" \
+    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" \
         --argjson stale "$([ "$used" = 1 ] && [ "$age" -ge 300 ] && echo true || echo false)" '
         select(length > 0)
         | (map(select(.source != "native")) | max_by(.captured_at)) as $base
@@ -208,8 +224,7 @@ fetch_claude() {
             source: .source,
             capturedAt: .captured_at,
             stale: $stale,
-            entries: [.entries[] | if .resetAt > 0 and .resetAt <= $now
-                then .percentUsed = 0 | .resetAt = 0 else . end]
+            entries
           }
     ' 2>/dev/null)
 
@@ -218,8 +233,8 @@ fetch_claude() {
     elif [ -n "$claude_error" ]; then
         printf '%s\n' "$claude_error"
     elif [ -n "$access_token" ]; then
-        aiq_status unavailable usage_pending "Claude usage data is not available yet. Send a Claude Code message, then refresh AI Quotas."
+        aiq_status unavailable usage_pending "Claude usage data is not available yet. Send a Claude Code message."
     else
-        aiq_status unavailable not_authenticated "Claude is not logged in. Run claude in a terminal and sign in, then refresh AI Quotas."
+        aiq_status unavailable not_authenticated "Claude is not logged in. Run claude in a terminal and sign in."
     fi
 }

@@ -16,13 +16,29 @@ def num:
 def number: (num // 0);
 def clamp_pct: if . < 0 then 0 elif . > 100 then 100 else . end;
 def round2: (. * 100 | round) / 100;
+# Epoch seconds from epoch seconds or milliseconds, or from ISO 8601 with Z or
+# a numeric offset such as +08:00. Anything else is 0.
 def timestamp:
-    if type == "number" then (if . >= 100000000000 then (. / 1000 | floor) else . end)
+    if type == "number" then (if . >= 100000000000 then . / 1000 else . end | floor)
     elif type == "string" and test("^[0-9]+(\\.[0-9]+)?$") then (tonumber | timestamp)
     elif type == "string" and . != "" then
-        ((sub("\\.[0-9]+"; "") | sub("\\+00:?00$"; "Z") | fromdateiso8601?) // 0)
+        sub("\\.[0-9]+"; "") as $s
+        | ($s | capture("(?<sign>[+-])(?<h>[0-9]{2}):?(?<m>[0-9]{2})$") // null) as $o
+        | if $o == null then ($s | fromdateiso8601? // 0)
+          else (($s | sub("[+-][0-9]{2}:?[0-9]{2}$"; "Z") | fromdateiso8601?) // null) as $utc
+            | if $utc == null then 0
+              else $utc - (if $o.sign == "-" then -1 else 1 end)
+                  * (($o.h | tonumber) * 3600 + ($o.m | tonumber) * 60)
+              end
+          end
     else 0
     end;
+# A window whose reset time has passed shows as unused, so old data stays correct.
+def expire_windows($now):
+    if (.entries | type) == "array" then
+        .entries |= map(if (.resetAt // 0) > 0 and .resetAt <= $now
+            then .percentUsed = 0 | .resetAt = 0 else . end)
+    else . end;
 '
 
 # Print a status object. Usage: aiq_status STATUS REASON MESSAGE
@@ -55,9 +71,17 @@ aiq_vault_key() {
     _vault_var="AIQ_VAULT_$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
     _vault_spec=$(printenv "$_vault_var" 2>/dev/null || true)
     [ -n "$_vault_spec" ] || return 0
+    # The spec is deliberately a list of words, but never a glob.
+    # shellcheck disable=SC2086
+    (set -f; aiq_secret_lookup $_vault_spec)
+}
+
+# Print one secret from the freedesktop keyring, or nothing. A locked keyring
+# raises a prompt and waits, so AIQ_VAULT_TIMEOUT bounds the lookup.
+# Usage: aiq_secret_lookup ATTRIBUTE VALUE [ATTRIBUTE VALUE...]
+aiq_secret_lookup() {
     command -v secret-tool >/dev/null 2>&1 || return 0
-    # shellcheck disable=SC2086 # the spec is deliberately a list of words
-    timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup $_vault_spec 2>/dev/null || true
+    timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup "$@" 2>/dev/null || true
 }
 
 # Write request headers to a private file and print its path.

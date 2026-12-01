@@ -69,7 +69,7 @@ fetch_copilot() {
                 end
             '
             ;;
-        401) aiq_status error auth_expired "GitHub Copilot login expired. Run gh auth login again, then refresh AI Quotas." ;;
+        401) aiq_status error auth_expired "GitHub Copilot login expired. Run gh auth login again." ;;
         403|404) aiq_status unavailable no_access "This GitHub login has no Copilot usage data. Check that the account has Copilot, or turn off GitHub Copilot in the plugin settings." ;;
         *) aiq_http_failure "$http_code" "the GitHub Copilot usage service" ;;
     esac

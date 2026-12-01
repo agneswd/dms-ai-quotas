@@ -3,9 +3,9 @@ import qs.Common
 
 QtObject {
     function check(done) {
-        Proc.runCommand("aiQuotas.curlCheck", ["which", "curl"], (stdout, exitCode) => {
+        Proc.runCommand("aiQuotas.curlCheck", ["sh", "-c", "command -v curl"], (stdout, exitCode) => {
             if (exitCode === 0) {
-                Proc.runCommand("aiQuotas.jqCheck", ["which", "jq"], (stdout2, exitCode2) => {
+                Proc.runCommand("aiQuotas.jqCheck", ["sh", "-c", "command -v jq"], (stdout2, exitCode2) => {
                     if (exitCode2 === 0) {
                         done(null)
                         return

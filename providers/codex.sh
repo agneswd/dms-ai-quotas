@@ -9,8 +9,6 @@
 # keeps the last answer in a state file. So the fast refresh can read the local
 # snapshot every few seconds without extra requests.
 #
-# A window whose reset time has passed shows as unused.
-#
 # Env: CODEX_HOME (default ~/.codex), CODEX_STATE_FILE
 
 # jq: one window to an entry. The name comes from the window length: Free and
@@ -100,7 +98,7 @@ codex_poll_api() {
                   end
             ' --argjson now "$now")
             ;;
-        401) result=$(aiq_status error auth_expired "Codex login expired. Run codex login again, then refresh AI Quotas.") ;;
+        401) result=$(aiq_status error auth_expired "Codex login expired. Run codex login again.") ;;
         403) result=$(aiq_status error access_denied "Codex usage access was denied for this account.") ;;
         *) result=$(aiq_http_failure "$http_code" "the Codex usage service") ;;
     esac
@@ -118,10 +116,10 @@ codex_poll_api() {
 
 fetch_codex() {
     auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
-    access_token=$(jq -r '.tokens.access_token // empty' "$auth" 2>/dev/null)
-    account_id=$(jq -r '.tokens.account_id // empty' "$auth" 2>/dev/null)
+    access_token="" account_id=""
+    eval "$(jq -r '.tokens // {} | @sh "access_token=\(.access_token // "") account_id=\(.account_id // "")"' "$auth" 2>/dev/null)"
     if [ -z "$access_token" ]; then
-        aiq_status unavailable not_authenticated "Codex is not logged in. Run codex login in a terminal, then refresh AI Quotas."
+        aiq_status unavailable not_authenticated "Codex is not logged in. Run codex login in a terminal."
         return
     fi
 
@@ -155,9 +153,5 @@ fetch_codex() {
               $api + {source: "api", capturedAt: $s.captured_at}
           else $s.error // empty
           end
-        | if (.entries | type) == "array" then
-              .entries |= map(if (.resetAt // 0) > 0 and .resetAt <= $now
-                  then .percentUsed = 0 | .resetAt = 0 else . end)
-          else . end
     ' 2>/dev/null || aiq_status error "" "Could not read Codex usage."
 }

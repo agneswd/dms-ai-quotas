@@ -9,7 +9,8 @@ PluginComponent {
     pluginId: "aiQuotas"
 
     // Plugin settings passed to fetch-usage.sh as environment variables, never as
-    // arguments. Provider toggles default to on.
+    // arguments. Provider toggles default to on. Each value setting names the
+    // toggle of its provider, so a key goes only to a fetch of that provider.
     readonly property var toggleSettings: ({
         claudeEnabled: "AIQ_CLAUDE_ENABLED",
         codexEnabled: "AIQ_CODEX_ENABLED",
@@ -24,13 +25,13 @@ PluginComponent {
         antigravityEnabled: "AIQ_ANTIGRAVITY_ENABLED"
     })
     readonly property var valueSettings: ({
-        openCodeApiKey: "OPENCODE_GO_API_KEY",
-        zaiApiKey: "ZAI_API_KEY",
-        zaiRegion: "ZAI_API_HOST",
-        kimiApiKey: "KIMI_API_KEY",
-        deepSeekApiKey: "DEEPSEEK_API_KEY",
-        openRouterApiKey: "OPENROUTER_API_KEY",
-        mistralApiKey: "MISTRAL_API_KEY"
+        openCodeApiKey: { env: "OPENCODE_GO_API_KEY", toggle: "openCodeEnabled" },
+        zaiApiKey: { env: "ZAI_API_KEY", toggle: "zaiEnabled" },
+        zaiRegion: { env: "ZAI_API_HOST", toggle: "zaiEnabled" },
+        kimiApiKey: { env: "KIMI_API_KEY", toggle: "kimiEnabled" },
+        deepSeekApiKey: { env: "DEEPSEEK_API_KEY", toggle: "deepSeekEnabled" },
+        openRouterApiKey: { env: "OPENROUTER_API_KEY", toggle: "openRouterEnabled" },
+        mistralApiKey: { env: "MISTRAL_API_KEY", toggle: "mistralEnabled" }
     })
 
     property int refreshInterval: pluginData.refreshInterval || 60
@@ -53,14 +54,18 @@ PluginComponent {
     // Environment for one fetch, without the force flag. A value typed into
     // the settings wins; an empty field leaves the variable unset, so the
     // fetch keeps whatever the session environment or the keyring provides.
-    // Assigning "" would erase an inherited key.
-    function settingsEnvironment() {
+    // Assigning "" would erase an inherited key. The local providers use no
+    // value settings, so a local fetch gets none.
+    function settingsEnvironment(localOnly) {
         var env = {}
         for (var toggle in toggleSettings)
             env[toggleSettings[toggle]] = pluginData[toggle] !== false ? "1" : "0"
-        for (var setting in valueSettings)
-            if (pluginData[setting])
-                env[valueSettings[setting]] = String(pluginData[setting])
+        if (localOnly) return env
+        for (var setting in valueSettings) {
+            var spec = valueSettings[setting]
+            if (pluginData[setting] && pluginData[spec.toggle] !== false)
+                env[spec.env] = String(pluginData[setting])
+        }
         return env
     }
 
@@ -90,8 +95,10 @@ PluginComponent {
         id: fetchProcess
         command: ["sh", root.pluginDir + "fetch-usage.sh"]
         environment: {
-            var env = root.settingsEnvironment()
+            var env = root.settingsEnvironment(root.activeLocalOnly)
             env.AIQ_FORCE_REFRESH = root.activeForce ? "1" : "0"
+            // The cache must expire before the next timer tick, or a short interval skips every other fetch.
+            env.AIQ_CACHE_TTL = String(Math.max(0, root.refreshInterval - 5))
             env.AIQ_PROVIDERS = root.activeLocalOnly ? root.localProviders.join(" ") : ""
             return env
         }

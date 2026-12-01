@@ -7,7 +7,7 @@ set -eu
 # shown, a rolling reset on an untouched bucket shown as real, unclear names, an
 # expired keyring token sent, a T3 Code sign-in not renewed or its project left out,
 # an API call on every refresh, a forced refresh that skips the API, one failed host
-# failing the result, a stale snapshot winning over a newer API answer, and tokens
+# failing the result, an unreadable second answer dropping the first, a stale snapshot winning over a newer API answer, and tokens
 # or client secrets in process arguments or the cache.
 repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 test_dir=$(mktemp -d)
@@ -94,6 +94,10 @@ test "$(calls)" = 2
 
 # One failed host still gives a result.
 DAILY_HTTP=503 run_fetch 1 | jq -e '.antigravity.status == "ok" and .antigravity.entries[0].name == "Gemini - 5 hour limit"' >/dev/null
+
+# An unreadable answer from the second host keeps the buckets of the first host.
+run_fetch 1 >/dev/null
+PROD_BODY='not json' run_fetch 1 | jq -e '.antigravity.status == "ok" and (.antigravity.entries | length) == 3' >/dev/null
 
 # An expired keyring token is not sent. A T3 Code sign-in is renewed and its project sent.
 set_keyring "$(iso $((now - 60)))"

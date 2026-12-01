@@ -6,10 +6,10 @@
 
 fetch_grok() {
     auth="${GROK_HOME:-$HOME/.grok}/auth.json"
-    access_token=$(jq -r 'to_entries[0].value.key // empty' "$auth" 2>/dev/null)
-    email=$(jq -r 'to_entries[0].value.email // empty' "$auth" 2>/dev/null)
+    access_token="" email=""
+    eval "$(jq -r 'to_entries[0].value // {} | @sh "access_token=\(.key // "") email=\(.email // "")"' "$auth" 2>/dev/null)"
     if [ -z "$access_token" ]; then
-        aiq_status unavailable not_authenticated "Grok is not logged in. Run grok login in a terminal, then refresh AI Quotas."
+        aiq_status unavailable not_authenticated "Grok is not logged in. Run grok login in a terminal."
         return
     fi
 
@@ -48,7 +48,7 @@ fetch_grok() {
                 end
             ' --arg email "$email"
             ;;
-        401|403) aiq_status error auth_expired "Grok login expired. Run grok login again, then refresh AI Quotas." ;;
+        401|403) aiq_status error auth_expired "Grok login expired. Run grok login again." ;;
         *) aiq_http_failure "$http_code" "the Grok usage service" ;;
     esac
 }

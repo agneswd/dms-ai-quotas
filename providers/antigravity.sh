@@ -44,12 +44,12 @@ ANTIGRAVITY_UA="antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=$(unam
 # Set access_token and project from the first usable sign-in. Returns 1 when none.
 antigravity_token() {
     project=""
-    if command -v secret-tool >/dev/null 2>&1; then
-        # A locked keyring raises a prompt and waits, so the lookup has a time limit.
-        keyring=$(timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup service gemini username antigravity 2>/dev/null || true)
+    keyring=$(aiq_secret_lookup service gemini username antigravity)
+    if [ -n "$keyring" ]; then
         access_token=$(printf '%s' "$keyring" | jq -r '.token.access_token // empty' 2>/dev/null)
         expiry=$(printf '%s' "$keyring" | jq -r '.token.expiry // empty' 2>/dev/null)
-        expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
+        expires_at=0
+        [ -z "$expiry" ] || expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
         [ -n "$access_token" ] && [ "$expires_at" -gt $((now + 60)) ] && return 0
     fi
     for token_file in "$HOME"/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json; do
@@ -73,7 +73,7 @@ antigravity_token() {
 # the error to show, and the last good answer stays.
 antigravity_poll_api() {
     if ! antigravity_token; then
-        result=$(aiq_status unavailable not_authenticated "Antigravity is not signed in, or its sign-in expired. Use agy or T3 Code once, then refresh AI Quotas.")
+        result=$(aiq_status unavailable not_authenticated "Antigravity is not signed in, or its sign-in expired. Use agy or T3 Code once.")
     else
         headers=$(aiq_headers antigravity "Authorization: Bearer $access_token")
         body=$(jq -cn --arg p "$project" 'if $p == "" then {} else {project: $p} end')
@@ -85,7 +85,8 @@ antigravity_poll_api() {
             [ -n "$first_code" ] || first_code=$http_code
             case "$http_code" in 2??) ;; *) continue ;; esac
             # An untouched bucket reports a rolling reset one full window ahead, which is not a real reset.
-            buckets=$(printf '%s' "$http_body" | jq -c --argjson have "$buckets" --argjson now "$now" "$AIQ_JQ_DEFS"'
+            # A host that answers with unreadable JSON adds nothing and keeps the buckets so far.
+            next=$(printf '%s' "$http_body" | jq -c --argjson have "$buckets" --argjson now "$now" "$AIQ_JQ_DEFS"'
                 [(.groups // [{buckets: .buckets}])[] | (.buckets // [])[]
                  | select(.disabled != true and (.bucketId | type) == "string" and (.remainingFraction | type) == "number")
                  | (.resetTime | timestamp) as $reset
@@ -94,7 +95,7 @@ antigravity_poll_api() {
                     resetAt: (if .remainingFraction == 1 and .description == null and $length != null
                                  and (($reset - $now - $length) | fabs) <= 60 then 0 else $reset end)}] as $new
                 | $have + [$new[] | select(.bucketId as $id | $have | map(.bucketId) | index($id) | not)]
-            ' 2>/dev/null) || buckets="[]"
+            ' 2>/dev/null) && [ -n "$next" ] && buckets=$next
         done
         rm -f "$headers"
         if [ "$buckets" != "[]" ]; then
@@ -102,7 +103,7 @@ antigravity_poll_api() {
         else
             case "$first_code" in
                 2??) result=$(aiq_status error "" "Antigravity did not return usable quota information.") ;;
-                401) result=$(aiq_status error auth_expired "Antigravity sign-in expired. Use agy or T3 Code once, then refresh AI Quotas.") ;;
+                401) result=$(aiq_status error auth_expired "Antigravity sign-in expired. Use agy or T3 Code once.") ;;
                 403) result=$(aiq_status error access_denied "Antigravity quota access was denied for this account.") ;;
                 *) result=$(aiq_http_failure "$first_code" "the Antigravity quota service") ;;
             esac
@@ -134,8 +135,7 @@ fetch_antigravity() {
         | {captured_at: (.captured_at // 0), email: (.email // ""), plan: (.plan // ""),
            entries: (.buckets | entries_from_buckets)}' "$usage_file" 2>/dev/null) || native=""
 
-    # Old data stays correct: a window whose reset passed shows as unused. agy writes
-    # the native snapshot only on a turn, so one older than an hour is marked stale.
+    # agy writes the native snapshot only on a turn, so one older than an hour is marked stale.
     jq -c -n --slurpfile state "$state" --argjson now "$now" --argjson native "${native:-null}" '
         ($state[0] // {}) as $s
         | if $native != null and $native.captured_at > ($s.captured_at // 0) then
@@ -146,8 +146,5 @@ fetch_antigravity() {
               $s.result + {source: "api", capturedAt: $s.captured_at}
           else $s.error // empty
           end
-        | if (.entries | type) == "array" then
-              .entries |= map(if .resetAt > 0 and .resetAt <= $now then .percentUsed = 0 | .resetAt = 0 else . end)
-          else . end
     ' 2>/dev/null || aiq_status error "" "Could not read Antigravity usage."
 }
