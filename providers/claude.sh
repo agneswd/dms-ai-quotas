@@ -191,7 +191,7 @@ fetch_claude() {
 
     # The newest full snapshot (Claude Code or oauth) is the base. A newer status
     # line snapshot replaces its windows, because it has no model-scoped limits.
-    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" --argjson now "$now" \
+    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" \
         --argjson stale "$([ "$used" = 1 ] && [ "$age" -ge 300 ] && echo true || echo false)" '
         select(length > 0)
         | (map(select(.source != "native")) | max_by(.captured_at)) as $base
@@ -208,8 +208,7 @@ fetch_claude() {
             source: .source,
             capturedAt: .captured_at,
             stale: $stale,
-            entries: [.entries[] | if .resetAt > 0 and .resetAt <= $now
-                then .percentUsed = 0 | .resetAt = 0 else . end]
+            entries
           }
     ' 2>/dev/null)
 

@@ -134,8 +134,7 @@ fetch_antigravity() {
         | {captured_at: (.captured_at // 0), email: (.email // ""), plan: (.plan // ""),
            entries: (.buckets | entries_from_buckets)}' "$usage_file" 2>/dev/null) || native=""
 
-    # Old data stays correct: a window whose reset passed shows as unused. agy writes
-    # the native snapshot only on a turn, so one older than an hour is marked stale.
+    # agy writes the native snapshot only on a turn, so one older than an hour is marked stale.
     jq -c -n --slurpfile state "$state" --argjson now "$now" --argjson native "${native:-null}" '
         ($state[0] // {}) as $s
         | if $native != null and $native.captured_at > ($s.captured_at // 0) then
@@ -146,8 +145,5 @@ fetch_antigravity() {
               $s.result + {source: "api", capturedAt: $s.captured_at}
           else $s.error // empty
           end
-        | if (.entries | type) == "array" then
-              .entries |= map(if .resetAt > 0 and .resetAt <= $now then .percentUsed = 0 | .resetAt = 0 else . end)
-          else . end
     ' 2>/dev/null || aiq_status error "" "Could not read Antigravity usage."
 }

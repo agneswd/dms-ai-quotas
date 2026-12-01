@@ -33,6 +33,12 @@ def timestamp:
           end
     else 0
     end;
+# A window whose reset time has passed shows as unused, so old data stays correct.
+def expire_windows($now):
+    if (.entries | type) == "array" then
+        .entries |= map(if (.resetAt // 0) > 0 and .resetAt <= $now
+            then .percentUsed = 0 | .resetAt = 0 else . end)
+    else . end;
 '
 
 # Print a status object. Usage: aiq_status STATUS REASON MESSAGE

@@ -9,8 +9,6 @@
 # keeps the last answer in a state file. So the fast refresh can read the local
 # snapshot every few seconds without extra requests.
 #
-# A window whose reset time has passed shows as unused.
-#
 # Env: CODEX_HOME (default ~/.codex), CODEX_STATE_FILE
 
 # jq: one window to an entry. The name comes from the window length: Free and
@@ -155,9 +153,5 @@ fetch_codex() {
               $api + {source: "api", capturedAt: $s.captured_at}
           else $s.error // empty
           end
-        | if (.entries | type) == "array" then
-              .entries |= map(if (.resetAt // 0) > 0 and .resetAt <= $now
-                  then .percentUsed = 0 | .resetAt = 0 else . end)
-          else . end
     ' 2>/dev/null || aiq_status error "" "Could not read Codex usage."
 }
