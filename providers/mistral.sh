@@ -29,9 +29,8 @@ mistral_env_key() {
 
 # Read MISTRAL_API_KEY from Mistral Vibe's freedesktop keyring entry.
 mistral_vibe_keyring_key() {
-    command -v secret-tool >/dev/null 2>&1 || return 0
     for _svc in ai.mistral.vibe vibe; do
-        _val=$(timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup service "$_svc" username MISTRAL_API_KEY 2>/dev/null || true)
+        _val=$(aiq_secret_lookup service "$_svc" username MISTRAL_API_KEY)
         if [ -n "$_val" ] && [ "$_val" != "vibe-cli-oidc" ]; then
             printf '%s' "$_val"
             return 0

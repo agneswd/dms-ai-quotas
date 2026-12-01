@@ -44,12 +44,12 @@ ANTIGRAVITY_UA="antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=$(unam
 # Set access_token and project from the first usable sign-in. Returns 1 when none.
 antigravity_token() {
     project=""
-    if command -v secret-tool >/dev/null 2>&1; then
-        # A locked keyring raises a prompt and waits, so the lookup has a time limit.
-        keyring=$(timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup service gemini username antigravity 2>/dev/null || true)
+    keyring=$(aiq_secret_lookup service gemini username antigravity)
+    if [ -n "$keyring" ]; then
         access_token=$(printf '%s' "$keyring" | jq -r '.token.access_token // empty' 2>/dev/null)
         expiry=$(printf '%s' "$keyring" | jq -r '.token.expiry // empty' 2>/dev/null)
-        expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
+        expires_at=0
+        [ -z "$expiry" ] || expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
         [ -n "$access_token" ] && [ "$expires_at" -gt $((now + 60)) ] && return 0
     fi
     for token_file in "$HOME"/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json; do

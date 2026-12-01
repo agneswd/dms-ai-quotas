@@ -71,9 +71,17 @@ aiq_vault_key() {
     _vault_var="AIQ_VAULT_$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
     _vault_spec=$(printenv "$_vault_var" 2>/dev/null || true)
     [ -n "$_vault_spec" ] || return 0
+    # The spec is deliberately a list of words, but never a glob.
+    # shellcheck disable=SC2086
+    (set -f; aiq_secret_lookup $_vault_spec)
+}
+
+# Print one secret from the freedesktop keyring, or nothing. A locked keyring
+# raises a prompt and waits, so AIQ_VAULT_TIMEOUT bounds the lookup.
+# Usage: aiq_secret_lookup ATTRIBUTE VALUE [ATTRIBUTE VALUE...]
+aiq_secret_lookup() {
     command -v secret-tool >/dev/null 2>&1 || return 0
-    # shellcheck disable=SC2086 # the spec is deliberately a list of words
-    timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup $_vault_spec 2>/dev/null || true
+    timeout "${AIQ_VAULT_TIMEOUT:-3}" secret-tool lookup "$@" 2>/dev/null || true
 }
 
 # Write request headers to a private file and print its path.
