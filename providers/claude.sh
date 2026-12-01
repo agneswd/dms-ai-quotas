@@ -12,7 +12,7 @@
 # once a minute and honors Retry-After on HTTP 429. Claude Code uses the same
 # endpoint, so the module stays quiet when it is not needed.
 #
-# A window whose reset time has passed shows as unused, so old data stays correct.
+# A login or access error from the API shows until a newer snapshot arrives.
 #
 # Env: CLAUDE_CONFIG_DIR, CLAUDE_USAGE_FILE, CLAUDE_FALLBACK_STATE_FILE
 
@@ -82,7 +82,8 @@ claude_used_since() {
 }
 
 # Ask the usage API. On success, store the snapshot in the poll state. Always
-# store when to ask next. Sets claude_error when the request fails.
+# store when to ask next, and a login or access error to show until a newer
+# snapshot arrives. Sets claude_error when the request fails.
 claude_poll_api() {
     response_headers="$auth_dir/claude-response"
     headers=$(aiq_headers claude "Authorization: Bearer $access_token")
@@ -92,6 +93,7 @@ claude_poll_api() {
         -H "User-Agent: dms-ai-quotas"
     retry_at=0
     entries=null
+    stored_error=null
 
     case "$http_code" in
         2??)
@@ -104,11 +106,13 @@ claude_poll_api() {
             ;;
         401)
             retry_at=$((now + 300))
-            claude_error=$(aiq_status error auth_expired "Claude login expired. Start Claude Code to refresh it, then refresh AI Quotas.")
+            claude_error=$(aiq_status error auth_expired "Claude login expired. Start Claude Code to refresh it.")
+            stored_error=$claude_error
             ;;
         403)
             retry_at=$((now + 3600))
             claude_error=$(aiq_status error access_denied "Claude usage access was denied for this account.")
+            stored_error=$claude_error
             ;;
         429)
             retry_after=$(sed -n 's/^[Rr]etry-[Aa]fter:[[:space:]]*//p' "$response_headers" | tr -d '\r' | tail -n 1)
@@ -129,8 +133,9 @@ claude_poll_api() {
     old=$(jq -c 'select(type == "object")' "$poll_state" 2>/dev/null)
     tmp=$(mktemp "$(dirname "$poll_state")/.claude-poll.XXXXXX") || return
     jq -c -n --argjson old "${old:-"{}"}" --argjson now "$now" --argjson retry "$retry_at" \
-        --argjson entries "$entries" --arg account "$account" '
-        $old + {checked_at: $now, retry_at: $retry}
+        --argjson entries "$entries" --arg account "$account" --argjson error "$stored_error" '
+        $old + {checked_at: $now, retry_at: $retry,
+                error: (if $error == null then null else {at: $now, account: $account, result: $error} end)}
         + (if $entries == null then {}
            else {captured_at: $now, account: $account, entries: $entries} end)
     ' > "$tmp" && mv "$tmp" "$poll_state" || rm -f "$tmp"
@@ -189,6 +194,15 @@ fetch_claude() {
             age=0
             used=0
         }
+    fi
+
+    # A stored login or access error newer than every snapshot wins, also while
+    # the module waits to ask again.
+    stored_error=$(jq -c --arg account "$account" --argjson newest "$newest" '
+        .error | select(. != null and .account == $account and .at > $newest) | .result' "$poll_state" 2>/dev/null)
+    if [ -n "$stored_error" ]; then
+        printf '%s\n' "$stored_error"
+        return
     fi
 
     # The newest full snapshot (Claude Code or oauth) is the base. A newer status

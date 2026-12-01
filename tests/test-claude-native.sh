@@ -8,6 +8,7 @@
 # - The plugin polls the usage API while nothing changed, or polls again too soon.
 # - The plugin does not poll after Claude Code was used and the data is old.
 # - A 429 or 401 does not back off, or a 429 without Retry-After backs off for an hour.
+# - Old data hides a 401, or the error disappears while the module backs off.
 # - A Claude-only refresh drops other providers or resets the cache age.
 # - The plan comes from the login-time credentials after the subscription changed.
 # - The status line capture leaves a world-readable file.
@@ -185,6 +186,17 @@ CURL_MODE=401 run_fetch | jq -e '.claude.reason == "auth_expired"' >/dev/null
 jq '.checked_at = 0' "$test_dir/poll.json" > "$test_dir/poll.tmp" && mv "$test_dir/poll.tmp" "$test_dir/poll.json"
 CURL_MODE=401 run_fetch >/dev/null
 [ "$(curl_count)" = 1 ]
+
+# 401 with older data: the error shows, also while the module backs off. A newer
+# Claude Code snapshot shows data again.
+reset_state
+claude_code_cache $((now - 400))
+activity $((now - 5))
+CURL_MODE=401 run_fetch | jq -e '.claude.reason == "auth_expired"' >/dev/null
+CURL_MODE=401 run_fetch | jq -e '.claude.reason == "auth_expired"' >/dev/null
+[ "$(curl_count)" = 1 ]
+claude_code_cache $((now + 1))
+run_fetch | jq -e '.claude.status == "ok" and .claude.source == "claude-code"' >/dev/null
 
 # Not logged in and no data.
 reset_state
