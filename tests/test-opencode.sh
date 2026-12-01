@@ -20,7 +20,7 @@ esac
 EOF
 chmod +x "$test_dir/bin/curl"
 
-ok_body='{"usage":{"rolling":{"status":"ok","percent":11,"resetsAt":"2030-01-01T00:00:00.000Z"},"weekly":{"status":"ok","percent":22,"resetsAt":"2030-01-08T00:00:00Z"},"monthly":{"status":"ok","percent":33,"resetsAt":"2030-02-01T00:00:00.510Z"}}}'
+ok_body='{"usage":{"rolling":{"status":"ok","percent":11,"resetsAt":"2030-01-01T00:00:00.000Z"},"weekly":{"status":"ok","percent":22,"resetsAt":"2030-01-08T08:00:00+08:00"},"monthly":{"status":"ok","percent":33,"resetsAt":"2030-02-01T00:00:00.510Z"}}}'
 
 run_fetch() {
     env PATH="$test_dir/bin:$PATH" \

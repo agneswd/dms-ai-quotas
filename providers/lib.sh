@@ -16,11 +16,21 @@ def num:
 def number: (num // 0);
 def clamp_pct: if . < 0 then 0 elif . > 100 then 100 else . end;
 def round2: (. * 100 | round) / 100;
+# Epoch seconds from epoch seconds or milliseconds, or from ISO 8601 with Z or
+# a numeric offset such as +08:00. Anything else is 0.
 def timestamp:
-    if type == "number" then (if . >= 100000000000 then (. / 1000 | floor) else . end)
+    if type == "number" then (if . >= 100000000000 then . / 1000 else . end | floor)
     elif type == "string" and test("^[0-9]+(\\.[0-9]+)?$") then (tonumber | timestamp)
     elif type == "string" and . != "" then
-        ((sub("\\.[0-9]+"; "") | sub("\\+00:?00$"; "Z") | fromdateiso8601?) // 0)
+        sub("\\.[0-9]+"; "") as $s
+        | ($s | capture("(?<sign>[+-])(?<h>[0-9]{2}):?(?<m>[0-9]{2})$") // null) as $o
+        | if $o == null then ($s | fromdateiso8601? // 0)
+          else (($s | sub("[+-][0-9]{2}:?[0-9]{2}$"; "Z") | fromdateiso8601?) // null) as $utc
+            | if $utc == null then 0
+              else $utc - (if $o.sign == "-" then -1 else 1 end)
+                  * (($o.h | tonumber) * 3600 + ($o.m | tonumber) * 60)
+              end
+          end
     else 0
     end;
 '
