@@ -92,6 +92,8 @@ PluginComponent {
         environment: {
             var env = root.settingsEnvironment()
             env.AIQ_FORCE_REFRESH = root.activeForce ? "1" : "0"
+            // The cache must expire before the next timer tick, or a short interval skips every other fetch.
+            env.AIQ_CACHE_TTL = String(Math.max(0, root.refreshInterval - 5))
             env.AIQ_PROVIDERS = root.activeLocalOnly ? root.localProviders.join(" ") : ""
             return env
         }
