@@ -85,7 +85,8 @@ antigravity_poll_api() {
             [ -n "$first_code" ] || first_code=$http_code
             case "$http_code" in 2??) ;; *) continue ;; esac
             # An untouched bucket reports a rolling reset one full window ahead, which is not a real reset.
-            buckets=$(printf '%s' "$http_body" | jq -c --argjson have "$buckets" --argjson now "$now" "$AIQ_JQ_DEFS"'
+            # A host that answers with unreadable JSON adds nothing and keeps the buckets so far.
+            next=$(printf '%s' "$http_body" | jq -c --argjson have "$buckets" --argjson now "$now" "$AIQ_JQ_DEFS"'
                 [(.groups // [{buckets: .buckets}])[] | (.buckets // [])[]
                  | select(.disabled != true and (.bucketId | type) == "string" and (.remainingFraction | type) == "number")
                  | (.resetTime | timestamp) as $reset
@@ -94,7 +95,7 @@ antigravity_poll_api() {
                     resetAt: (if .remainingFraction == 1 and .description == null and $length != null
                                  and (($reset - $now - $length) | fabs) <= 60 then 0 else $reset end)}] as $new
                 | $have + [$new[] | select(.bucketId as $id | $have | map(.bucketId) | index($id) | not)]
-            ' 2>/dev/null) || buckets="[]"
+            ' 2>/dev/null) && [ -n "$next" ] && buckets=$next
         done
         rm -f "$headers"
         if [ "$buckets" != "[]" ]; then
