@@ -85,6 +85,12 @@ PluginComponent {
         }
     }
 
+    // Ask the daemon for fresh data. The daemon limits how often it acts on this.
+    function requestRefresh() {
+        if (pluginService && pluginService.savePluginState)
+            pluginService.savePluginState("aiQuotas", "refreshRequest", Date.now())
+    }
+
     function loadUsageData() {
         try {
             var c = pluginService.loadPluginState("aiQuotas", "lastData", null)
@@ -621,6 +627,16 @@ PluginComponent {
             headerText: "AI Quotas"
             showCloseButton: true
             closePopout: function () { popout.visible = false }
+
+            // Opening the popout asks for fresh data. DMS sets parentPopout when the
+            // content first loads, which can be after the popout opened.
+            onParentPopoutChanged: if (parentPopout && parentPopout.shouldBeVisible) root.requestRefresh()
+            Connections {
+                target: popout.parentPopout
+                function onShouldBeVisibleChanged() {
+                    if (popout.parentPopout.shouldBeVisible) root.requestRefresh()
+                }
+            }
 
             Column {
                 width: parent.width - Theme.spacingM * 2
