@@ -136,13 +136,6 @@ claude_poll_api() {
     ' > "$tmp" && mv "$tmp" "$poll_state" || rm -f "$tmp"
 }
 
-# Read a non-negative integer field from a JSON file, or 0.
-claude_int() {
-    _value=$(jq -r "$1 // 0 | floor" "$2" 2>/dev/null)
-    case "$_value" in ''|*[!0-9]*) _value=0 ;; esac
-    printf '%s' "$_value"
-}
-
 fetch_claude() {
     config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
     if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
@@ -152,15 +145,18 @@ fetch_claude() {
     fi
     projects_dir="$config_dir/projects"
     creds="$config_dir/.credentials.json"
-    access_token=$(jq -r '.claudeAiOauth.accessToken // empty' "$creds" 2>/dev/null)
-    account=$(jq -r '.oauthAccount.accountUuid // empty' "$global_config" 2>/dev/null)
+    # One jq run per file: .claude.json can be large, and the local refresh runs often.
+    access_token="" login_type="" login_tier="" account="" plan_type="" plan_tier=""
+    eval "$(jq -r '.claudeAiOauth // {} | @sh "access_token=\(.accessToken // "")
+        login_type=\(.subscriptionType // "") login_tier=\(.rateLimitTier // "")"' "$creds" 2>/dev/null)"
     # Claude Code refreshes the profile in .claude.json. The credentials keep the
     # plan from login time, so they are only the fallback.
-    plan_type=$(jq -r '.oauthAccount.organizationType // empty | sub("^claude_"; "")' "$global_config" 2>/dev/null)
-    plan_tier=$(jq -r '.oauthAccount | .userRateLimitTier // .organizationRateLimitTier // empty' "$global_config" 2>/dev/null)
+    eval "$(jq -r '.oauthAccount // {} | @sh "account=\(.accountUuid // "")
+        plan_type=\(.organizationType // "" | tostring | sub("^claude_"; ""))
+        plan_tier=\(.userRateLimitTier // .organizationRateLimitTier // "")"' "$global_config" 2>/dev/null)"
     if [ -z "$plan_type" ]; then
-        plan_type=$(jq -r '.claudeAiOauth.subscriptionType // empty' "$creds" 2>/dev/null)
-        plan_tier=$(jq -r '.claudeAiOauth.rateLimitTier // empty' "$creds" 2>/dev/null)
+        plan_type=$login_type
+        plan_tier=$login_tier
     fi
     plan=$(claude_plan_name "$plan_type" "$plan_tier")
 
@@ -172,13 +168,19 @@ fetch_claude() {
     snapshots=$(claude_snapshots)
     newest=$(printf '%s' "$snapshots" | jq 'map(.captured_at) | max // 0 | floor')
     age=$((now - newest))
+    # Use only matters for data at least a minute old, so skip the transcript scan before that.
     used=0
-    claude_used_since "$newest" && used=1
+    [ "$age" -lt 60 ] || ! claude_used_since "$newest" || used=1
+
+    retry_at=0 checked_at=0
+    eval "$(jq -r '@sh "retry_at=\(.retry_at // 0 | floor) checked_at=\(.checked_at // 0 | floor)"' \
+        "$poll_state" 2>/dev/null)"
+    case "$retry_at$checked_at" in *[!0-9]*) retry_at=0 checked_at=0 ;; esac
 
     claude_error=""
     if [ -n "$access_token" ] &&
-       [ "$now" -ge "$(claude_int .retry_at "$poll_state")" ] &&
-       [ $((now - $(claude_int .checked_at "$poll_state"))) -ge 60 ] &&
+       [ "$now" -ge "$retry_at" ] &&
+       [ $((now - checked_at)) -ge 60 ] &&
        { [ "$age" -ge 900 ] || { [ "$used" = 1 ] && [ "$age" -ge 60 ]; }; }; then
         claude_poll_api
         [ -n "$claude_error" ] || {

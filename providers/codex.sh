@@ -116,8 +116,8 @@ codex_poll_api() {
 
 fetch_codex() {
     auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
-    access_token=$(jq -r '.tokens.access_token // empty' "$auth" 2>/dev/null)
-    account_id=$(jq -r '.tokens.account_id // empty' "$auth" 2>/dev/null)
+    access_token="" account_id=""
+    eval "$(jq -r '.tokens // {} | @sh "access_token=\(.access_token // "") account_id=\(.account_id // "")"' "$auth" 2>/dev/null)"
     if [ -z "$access_token" ]; then
         aiq_status unavailable not_authenticated "Codex is not logged in. Run codex login in a terminal, then refresh AI Quotas."
         return
