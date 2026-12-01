@@ -31,6 +31,7 @@ fetch_deepseek() {
             '
             ;;
         401) aiq_status error auth_expired "DeepSeek rejected this API key. Check the key in plugin settings." ;;
+        403) aiq_status error access_denied "DeepSeek denied balance access for this key." ;;
         *) aiq_http_failure "$http_code" "the DeepSeek API" ;;
     esac
 }
