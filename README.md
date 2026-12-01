@@ -62,7 +62,7 @@ Then in DMS:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | Provider toggles | on | Show or hide each provider |
-| Refresh Interval | 60 s | How often to fetch data (30-300 s) |
+| Refresh Interval | 60 s | How often to fetch data (30-300 s). Opening the popout also fetches, at most once every 20 s |
 | Show Reset Times | on | Show reset information in the popout |
 | Show Reset Countdown | off | Show a countdown instead of the reset date and time |
 | Display Mode | Remaining (%) | Show remaining or used percentages |
@@ -193,7 +193,7 @@ When the snapshot and the API both have data, the newer one wins. A snapshot old
 
 ## How it works
 
-`AiQuotasDaemon.qml` runs `fetch-usage.sh` on each refresh. The script runs one module per enabled provider from `providers/` in parallel. It merges the results into one JSON line, caches it in `$XDG_CACHE_HOME/dms-ai-quotas/usage.json` for 55 seconds, and prints it. Every 15 seconds, the daemon also refreshes Claude, Codex, and Antigravity with `AIQ_PROVIDERS`. These modules read local data first and limit their own API calls. `AiQuotasWidget.qml` shows the result in the bar pill and the popout.
+`AiQuotasDaemon.qml` runs `fetch-usage.sh` on each refresh. The script runs one module per enabled provider from `providers/` in parallel. It merges the results into one JSON line, caches it in `$XDG_CACHE_HOME/dms-ai-quotas/usage.json` until 5 seconds before the next refresh, and prints it. When the popout opens, the daemon fetches again without the cache, at most once every 20 seconds; Claude, Codex, and Antigravity still limit their own API calls. Every 15 seconds, the daemon also refreshes Claude, Codex, and Antigravity with `AIQ_PROVIDERS`. These modules read local data first and limit their own API calls. `AiQuotasWidget.qml` shows the result in the bar pill and the popout.
 
 When a request fails for a temporary reason (no network, HTTP 429 or 5xx, or an answer that cannot be read), the plugin keeps the last good result for up to one day. The popout shows when that result was captured. Login and access errors always show.
 

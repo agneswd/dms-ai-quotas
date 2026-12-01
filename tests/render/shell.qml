@@ -4,7 +4,7 @@
 // in-memory PluginService. The daemon runs fetch-usage.sh, which prints the
 // AIQ_USAGE_MOCK file. The config then saves PNG files to AIQ_SHOT_DIR:
 // one per provider tab (pill above the popout), the vertical pill, and the
-// settings page. It logs "AIQ pill:" and "AIQ done" lines for render.sh.
+// settings page. It logs "AIQ pill:", "AIQ refresh:", and "AIQ done" lines for render.sh.
 import QtQuick
 import Quickshell
 import qs.Common
@@ -41,6 +41,12 @@ ShellRoot {
             state[key] = value
             pluginStateChanged(id)
         }
+    }
+
+    // Stands in for the DMS popout window, which sets shouldBeVisible when it opens.
+    QtObject {
+        id: popoutWindow
+        property bool shouldBeVisible: false
     }
 
     function load(file) {
@@ -123,7 +129,7 @@ ShellRoot {
             var pill = shell.widget.horizontalBarPill.createObject(pillHost)
             pill.anchors.horizontalCenter = pillHost.horizontalCenter
             shell.widget.verticalBarPill.createObject(verticalHost)
-            shell.widget.popoutContent.createObject(popoutHost, { width: popoutHost.width, y: Theme.spacingS })
+            shell.widget.popoutContent.createObject(popoutHost, { width: popoutHost.width, y: Theme.spacingS, parentPopout: popoutWindow })
             shell.load("AiQuotasSettings.qml").createObject(settingsStage, { pluginService: service, pluginId: "aiQuotas", width: 480 })
             console.warn("AIQ pill: " + shell.widget.pillItems().map(function (item) {
                 return item.provider + "=" + (item.isBalance ? item.value : item.shortValue)
@@ -183,11 +189,27 @@ ShellRoot {
         console.warn("AIQ unused: " + steps.join(" | "))
     }
 
+    // Refresh on open: opening the popout starts a fetch that skips the cache,
+    // and a second request right after is seen but not fetched again.
+    function checkRefresh() {
+        var before = daemon.lastPopoutFetch
+        popoutWindow.shouldBeVisible = true
+        var fetched = daemon.lastPopoutFetch > before
+        var fresh = daemon.activeFresh || daemon.queuedFresh
+        popoutWindow.shouldBeVisible = false
+        var at = daemon.lastPopoutFetch
+        service.savePluginState("aiQuotas", "refreshRequest", Date.now() + 1000)
+        var seen = daemon.lastRefreshRequest > at
+        var throttled = daemon.lastPopoutFetch === at
+        console.warn("AIQ refresh: " + [fetched, fresh, seen && throttled].join(" | "))
+    }
+
     // Select a tab, wait for the tab animation, save, then continue.
     function nextShot() {
         if (shots.length === 0) {
             checkPins()
             checkUnusedPins()
+            checkRefresh()
             console.warn("AIQ done")
             Qt.callLater(Qt.quit)
             return

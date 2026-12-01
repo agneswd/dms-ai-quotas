@@ -46,9 +46,15 @@ PluginComponent {
     // Fetch requests are serialized. A queued full fetch replaces a queued local fetch.
     property bool fetchQueued: false
     property bool queuedForce: false
+    property bool queuedFresh: false
     property bool queuedLocalOnly: false
     property bool activeForce: false
+    property bool activeFresh: false
     property bool activeLocalOnly: false
+    // Popout refresh requests: the newest one handled, and when the last one ran.
+    property real lastRefreshRequest: 0
+    property real lastPopoutFetch: 0
+    readonly property int popoutFetchSpacing: 20000
     property string lastFetchSignature: ""
 
     // Environment for one fetch, without the force flag. A value typed into
@@ -98,7 +104,8 @@ PluginComponent {
             var env = root.settingsEnvironment(root.activeLocalOnly)
             env.AIQ_FORCE_REFRESH = root.activeForce ? "1" : "0"
             // The cache must expire before the next timer tick, or a short interval skips every other fetch.
-            env.AIQ_CACHE_TTL = String(Math.max(0, root.refreshInterval - 5))
+            // A fresh fetch skips the cache, but providers still apply their own API limits.
+            env.AIQ_CACHE_TTL = root.activeFresh ? "0" : String(Math.max(0, root.refreshInterval - 5))
             env.AIQ_PROVIDERS = root.activeLocalOnly ? root.localProviders.join(" ") : ""
             return env
         }
@@ -119,9 +126,11 @@ PluginComponent {
                 Qt.callLater(root.requestLocalFetch)
             } else if (root.fetchQueued) {
                 var force = root.queuedForce
+                var fresh = root.queuedFresh
                 root.fetchQueued = false
                 root.queuedForce = false
-                Qt.callLater(function () { root.requestFetch(force) })
+                root.queuedFresh = false
+                Qt.callLater(function () { root.requestFetch(force, fresh) })
             }
         }
     }
@@ -130,16 +139,31 @@ PluginComponent {
         return JSON.stringify(settingsEnvironment())
     }
 
-    function requestFetch(force) {
+    // A forced fetch also makes providers ask their APIs now. A fresh fetch only skips the cache.
+    function requestFetch(force, fresh) {
         if (fetchProcess.running) {
             fetchQueued = true
             queuedForce = queuedForce || force === true
+            queuedFresh = queuedFresh || fresh === true
             queuedLocalOnly = false
             return
         }
         activeForce = force === true
+        activeFresh = fresh === true
         activeLocalOnly = false
         fetchProcess.running = true
+    }
+
+    // The widget saves refreshRequest when the popout opens. Act on a new request
+    // at most once per popoutFetchSpacing, so opening the popout often stays cheap.
+    function handleRefreshRequest() {
+        var at = pluginService.loadPluginState("aiQuotas", "refreshRequest", 0) || 0
+        if (at <= lastRefreshRequest) return
+        lastRefreshRequest = at
+        var now = Date.now()
+        if (now - lastPopoutFetch < popoutFetchSpacing) return
+        lastPopoutFetch = now
+        requestFetch(false, true)
     }
 
     // Refresh only the local providers and keep the others from the cache.
@@ -149,6 +173,7 @@ PluginComponent {
             return
         }
         activeForce = false
+        activeFresh = false
         activeLocalOnly = true
         fetchProcess.running = true
     }
@@ -173,10 +198,21 @@ PluginComponent {
         }
     }
 
+    Connections {
+        target: root.pluginService
+        enabled: root.pluginService !== null
+        function onPluginStateChanged(changedPluginId) {
+            if (changedPluginId === "aiQuotas")
+                root.handleRefreshRequest()
+        }
+    }
+
     Component.onCompleted: {
         try {
             var c = pluginService.loadPluginState("aiQuotas", "lastData", null)
             if (c) root.usageData = c
+            // A request saved before this start is old, so it does not count.
+            root.lastRefreshRequest = pluginService.loadPluginState("aiQuotas", "refreshRequest", 0) || 0
         } catch (e) {}
         // PluginComponent loads pluginData after child completion; defer the first request.
         Qt.callLater(function () {

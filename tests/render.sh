@@ -9,7 +9,8 @@ set -eu
 # quickshell.log to AIQ_TEST_ARTIFACT_DIR (default tests/render-output).
 # Failures: QML errors or DMS deprecation warnings in plugin files, a pill that
 # does not show the expected value for every provider, pins that cannot fall
-# back or be removed, unused pins that do not hide, and missing images.
+# back or be removed, unused pins that do not hide, a popout open that does not
+# start a fresh fetch or is not throttled, and missing images.
 #
 # Needs Dux Modular Shell (DMS) 2.x, quickshell (qs), xvfb-run, dbus-run-session,
 # and jq. The render uses temporary XDG directories, its own D-Bus session, and
@@ -107,6 +108,9 @@ unused=$(sed -n 's/.*AIQ unused: //p' "$out/quickshell.log")
 expected_unused='claude,copilot,opencode,zai,kimi,deepseek,openrouter,mistral,grok,antigravity | true | false'
 [ "$unused" = "$expected_unused" ] ||
     fail "Unexpected Hide Unused Pins behavior: $unused (expected: $expected_unused)"
+refresh=$(sed -n 's/.*AIQ refresh: //p' "$out/quickshell.log")
+[ "$refresh" = 'true | true | true' ] ||
+    fail "Unexpected refresh on open: $refresh (expected: true | true | true)"
 for name in claude codex copilot opencode zai kimi deepseek openrouter mistral grok antigravity vertical settings; do
     [ -s "$out/$name.png" ] || fail "Missing $name.png."
 done
