@@ -79,7 +79,7 @@ Use the pin button next to a limit in the popout to choose what the bar pill sho
 
 ## Credentials
 
-The plugin reads credentials from the plugin settings, from local CLI logins, and, when you ask for it, from the freedesktop keyring. It never refreshes or writes a CLI login. It passes credentials to `curl` in private header files under a temporary directory, never as process arguments, and it does not write them to the cache.
+The plugin reads credentials from the plugin settings, from local CLI logins, and, when you ask for it, from the freedesktop keyring. It never writes a CLI login, and it renews only the T3 Code Antigravity sign-in, in memory. It passes credentials to `curl` in private header files under a temporary directory, never as process arguments, and it does not write them to the cache.
 
 A setting left empty does not override the environment, so a key exported by a launcher or a service keeps working.
 
