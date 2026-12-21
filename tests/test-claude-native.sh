@@ -135,38 +135,39 @@ run_fetch | jq -e '.claude.source == "native" and .claude.entries == [
     {name: "Weekly Fable", percentUsed: 7, resetAt: 1893542400}]' >/dev/null
 [ "$(curl_count)" = 0 ]
 
-# Idle: no Claude Code use since the data, and the data is under 15 minutes old. No request.
+# Idle: no Claude Code use since the data, and the data is under 30 minutes old. No request.
 reset_state
-claude_code_cache $((now - 800))
+claude_code_cache $((now - 1700))
 run_fetch | jq -e '.claude.source == "claude-code" and .claude.stale == false' >/dev/null
 [ "$(curl_count)" = 0 ]
 
-# Idle for 15 minutes: one request to catch use from other devices.
-claude_code_cache $((now - 900))
+# Idle for 30 minutes: one request to catch use from other devices.
+claude_code_cache $((now - 1800))
 run_fetch | jq -e '.claude.source == "oauth" and .claude.entries[0].percentUsed == 41' >/dev/null
 [ "$(curl_count)" = 1 ]
 
-# Claude Code was used after the data and the data is a minute old: one request, then none for a minute.
+# Claude Code was used after the data and the data is 5 minutes old: one request, then none for 5 minutes.
 reset_state
-claude_code_cache $((now - 70))
+claude_code_cache $((now - 310))
 activity $((now - 5))
 run_fetch | jq -e --argjson now "$now" '.claude.source == "oauth" and .claude.capturedAt >= $now
     and (.claude.entries | map(.name)) == ["5h", "Weekly", "Weekly Fable"]' >/dev/null
 [ "$(curl_count)" = 1 ]
+jq '.checked_at -= 240 | .captured_at -= 400' "$test_dir/poll.json" > "$test_dir/poll.tmp" && mv "$test_dir/poll.tmp" "$test_dir/poll.json"
 activity $((now + 5))
 run_fetch >/dev/null
 [ "$(curl_count)" = 1 ]
 
-# Use under a minute after the data does not poll.
+# Use does not poll while the data is under 5 minutes old.
 reset_state
-claude_code_cache $((now - 40))
+claude_code_cache $((now - 280))
 activity $((now - 5))
 run_fetch >/dev/null
 [ "$(curl_count)" = 0 ]
 
 # 429 with Retry-After: keep the old data, mark it stale, and wait the given time.
 reset_state
-claude_code_cache $((now - 400))
+claude_code_cache $((now - 700))
 activity $((now - 5))
 CURL_MODE=429 run_fetch | jq -e '.claude.status == "ok" and .claude.stale == true and .claude.source == "claude-code"' >/dev/null
 jq -e --argjson now "$now" '.retry_at >= $now + 900' "$test_dir/poll.json" >/dev/null
@@ -195,7 +196,7 @@ activity $((now - 5))
 CURL_MODE=401 run_fetch | jq -e '.claude.reason == "auth_expired"' >/dev/null
 CURL_MODE=401 run_fetch | jq -e '.claude.reason == "auth_expired"' >/dev/null
 [ "$(curl_count)" = 1 ]
-claude_code_cache $((now + 1))
+claude_code_cache $(($(date +%s) + 1))
 run_fetch | jq -e '.claude.status == "ok" and .claude.source == "claude-code"' >/dev/null
 
 # Not logged in and no data.
