@@ -31,7 +31,7 @@ run_fetch 1 | jq -e 'has("marker") | not' >/dev/null
 # A transient failure keeps the last good result, marked stale with its capture
 # time. Failures: a 5xx, a network error, or a parse failure blanks the provider;
 # a login error hides behind old data; data older than a day is kept; a window
-# whose reset passed still shows its old use.
+# whose reset passed still shows its old use, or shows as unused although its use is unknown.
 mkdir -p "$test_dir/bin"
 cat > "$test_dir/bin/curl" <<'EOF'
 #!/bin/sh
@@ -65,5 +65,5 @@ run_kimi '{}' 500 | jq -e '.kimi.status == "error"' >/dev/null
 
 run_kimi "$kimi_ok" 200 >/dev/null
 jq --argjson past $((now - 10)) '.kimi.entries[0].resetAt = $past' "$cache" > "$cache.tmp" && mv "$cache.tmp" "$cache"
-run_kimi '{}' 500 | jq -e '.kimi.stale == true and .kimi.entries[0] == {name: "5h", percentUsed: 0, resetAt: 0}' >/dev/null
+run_kimi '{}' 500 | jq -e '.kimi.stale == true and .kimi.entries[0] == {name: "5h", percentUsed: null, resetAt: 0}' >/dev/null
 printf '%s\n' 'Cache checks passed.'

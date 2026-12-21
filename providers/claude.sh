@@ -12,6 +12,9 @@
 # once in five minutes and honors Retry-After on HTTP 429. Claude Code uses the
 # same endpoint, and its rate limit is strict and can last an hour.
 #
+# Snapshots that are twice that old are stale. While HTTP 429 blocks the module,
+# stale data has retryAt, the time when the limit ends.
+#
 # A login or access error from the API shows until a newer snapshot arrives.
 #
 # Env: CLAUDE_CONFIG_DIR, CLAUDE_USAGE_FILE, CLAUDE_FALLBACK_STATE_FILE
@@ -191,7 +194,6 @@ fetch_claude() {
         [ -n "$claude_error" ] || {
             snapshots=$(claude_snapshots)
             newest=$now
-            age=0
             used=0
         }
     fi
@@ -205,11 +207,18 @@ fetch_claude() {
         return
     fi
 
+    # A login or access error also sets retry_at, but it is not a rate limit.
+    limited_until=$(jq --argjson now "$now" \
+        'if .error == null and .retry_at > $now then .retry_at else 0 end' "$poll_state" 2>/dev/null)
+
+    # Each snapshot expires its own windows, because the result can mix two of them.
     # The newest full snapshot (Claude Code or oauth) is the base. A newer status
     # line snapshot replaces its windows, because it has no model-scoped limits.
-    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" \
-        --argjson stale "$([ "$used" = 1 ] && [ "$age" -ge 600 ] && echo true || echo false)" '
+    data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" --argjson now "$now" \
+        --argjson limited_until "${limited_until:-0}" \
+        --argjson max_age "$([ "$used" = 1 ] && echo 600 || echo 3600)" "$AIQ_JQ_DEFS"'
         select(length > 0)
+        | map(. + {stale: ($now - .captured_at >= $max_age)} | expire_windows($now))
         | (map(select(.source != "native")) | max_by(.captured_at)) as $base
         | (map(select(.source == "native")) | max_by(.captured_at)) as $native
         | (if $base == null then $native
@@ -223,13 +232,16 @@ fetch_claude() {
             plan: $plan,
             source: .source,
             capturedAt: .captured_at,
-            stale: $stale,
+            stale,
             entries
           }
+        + (if .stale and $limited_until > 0 then {retryAt: $limited_until} else {} end)
     ' 2>/dev/null)
 
     if [ -n "$data" ]; then
         printf '%s\n' "$data"
+    elif [ "${limited_until:-0}" -gt 0 ]; then
+        aiq_status error rate_limited "Claude usage requests are rate limited until $(date -d "@$limited_until" +%H:%M)."
     elif [ -n "$claude_error" ]; then
         printf '%s\n' "$claude_error"
     elif [ -n "$access_token" ]; then

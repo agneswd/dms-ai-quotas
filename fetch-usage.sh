@@ -87,7 +87,7 @@ fi
 # last good result for up to a day, marked stale, so one bad request does not
 # blank a provider. Login and access errors always show. The age comes from the
 # result's own capturedAt, else from the cache. Then, for every provider, a
-# window whose reset passed shows as unused.
+# window whose reset passed shows as unused, or as unknown when the data is stale.
 prev=$(jq -c 'select(type == "object")' "$cache" 2>/dev/null) || prev=""
 out=$(printf '%s' "$out" | jq -c --argjson prev "${prev:-"{}"}" --argjson now "$now" "$AIQ_JQ_DEFS"'
     with_entries(if .key == "captured_at" then . else
