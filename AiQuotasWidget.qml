@@ -185,12 +185,11 @@ PluginComponent {
         var data = providerData(id)
         if (!data) return null
         if (data.stale === true) {
-            return {
-                text: data.capturedAt > 0
-                    ? "Updated " + clockTime(new Date(data.capturedAt * 1000)) + " - may be stale"
-                    : provider(id).label + " usage data is stale",
-                color: Theme.warning
-            }
+            var updated = data.capturedAt > 0 ? "Updated " + dateTimeLabel(data.capturedAt) : ""
+            var text = updated ? updated + " - may be stale" : provider(id).label + " usage data is stale"
+            if (data.retryAt > Date.now() / 1000)
+                text = "Rate limited until " + dateTimeLabel(data.retryAt) + (updated ? "\n" + updated : "")
+            return { text: text, color: Theme.warning }
         }
         if (id === "deepseek" && data.isAvailable !== true) {
             return data.isAvailable === false
@@ -286,6 +285,8 @@ PluginComponent {
             })
         }
         return (data.entries || []).map(function (entry) {
+            // The use of a window that reset after stale data is null, which means unknown.
+            var unknown = entry.percentUsed === null
             var used = entry.percentUsed || 0
             return {
                 provider: id,
@@ -293,9 +294,10 @@ PluginComponent {
                 group: id === "antigravity" && entry.name.indexOf(" - ") >= 0
                     ? entry.name.split(" - ")[0] : "",
                 isBalance: false,
+                unknown: unknown,
                 label: limitLabel(id, entry),
-                value: pctStr(used),
-                shortValue: Math.round(pctVal(used)) + "%",
+                value: unknown ? "Unknown" : pctStr(used),
+                shortValue: unknown ? "--" : Math.round(pctVal(used)) + "%",
                 details: limitDetails(id, entry),
                 percentUsed: used,
                 resetAt: entry.resetAt || 0
@@ -341,7 +343,7 @@ PluginComponent {
             var blocked = providerBlocked(enabled[i].id)
             var rows = providerRows(enabled[i].id).filter(function (row) {
                 if (pins.indexOf(row.pinKey) < 0) return false
-                return !hideUnusedPins || row.isBalance || blocked || Math.round(row.percentUsed) > 0
+                return !hideUnusedPins || row.isBalance || row.unknown || blocked || Math.round(row.percentUsed) > 0
             })
             for (var j = 0; j < rows.length; j++) {
                 rows[j].separator = out.length > 0 && j === 0
@@ -453,9 +455,14 @@ PluginComponent {
         if (!t) return "Reset time unavailable"
         if (t <= Date.now() / 1000) return "Resets now"
         if (showResetCountdown) return "Resets in " + cdown(t)
+        return "Resets " + dateTimeLabel(t)
+    }
+
+    // Clock time for today, otherwise with the date.
+    function dateTimeLabel(t) {
         var d = new Date(t * 1000)
-        if (d.toDateString() === new Date().toDateString()) return "Resets " + clockTime(d)
-        return "Resets " + d.toLocaleDateString(Qt.locale("en_US"), "MMM d, yyyy") + " " + clockTime(d)
+        if (d.toDateString() === new Date().toDateString()) return clockTime(d)
+        return d.toLocaleDateString(Qt.locale("en_US"), "MMM d, yyyy") + " " + clockTime(d)
     }
 
     // English text, like the rest of the plugin. The 12 or 24-hour clock follows DMS.
@@ -816,6 +823,7 @@ PluginComponent {
                                         color: Theme.outlineVariant
 
                                         Rectangle {
+                                            visible: !modelData.unknown
                                             width: progressTrack.width * Math.max(0, Math.min(100, root.pctVal(modelData.percentUsed))) / 100
                                             height: parent.height
                                             radius: parent.radius

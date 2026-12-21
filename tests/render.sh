@@ -10,7 +10,8 @@ set -eu
 # Failures: QML errors or DMS deprecation warnings in plugin files, a pill that
 # does not show the expected value for every provider, pins that cannot fall
 # back or be removed, unused pins that do not hide, a popout open that does not
-# start a fresh fetch or is not throttled, and missing images.
+# start a fresh fetch or is not throttled, unknown usage that shows a percentage
+# or hides as unused, a rate limit without its end time, and missing images.
 #
 # Needs Dux Modular Shell (DMS) 2.x, quickshell (qs), xvfb-run, dbus-run-session,
 # and jq. The render uses temporary XDG directories, its own D-Bus session, and
@@ -111,7 +112,10 @@ expected_unused='claude,copilot,opencode,zai,kimi,deepseek,openrouter,mistral,gr
 refresh=$(sed -n 's/.*AIQ refresh: //p' "$out/quickshell.log")
 [ "$refresh" = 'true | true | true' ] ||
     fail "Unexpected refresh on open: $refresh (expected: true | true | true)"
-for name in claude codex copilot opencode zai kimi deepseek openrouter mistral grok antigravity vertical settings; do
+limited=$(sed -n 's/.*AIQ limited: //p' "$out/quickshell.log")
+[ "$limited" = 'Unknown | -- | true' ] ||
+    fail "Unexpected rate limit display: $limited (expected: Unknown | -- | true)"
+for name in claude claude-rate-limited codex copilot opencode zai kimi deepseek openrouter mistral grok antigravity vertical settings; do
     [ -s "$out/$name.png" ] || fail "Missing $name.png."
 done
 

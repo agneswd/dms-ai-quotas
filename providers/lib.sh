@@ -33,11 +33,13 @@ def timestamp:
           end
     else 0
     end;
-# A window whose reset time has passed shows as unused, so old data stays correct.
+# A window whose reset time has passed shows as unused. In stale data its use
+# after the reset is unknown, so percentUsed is null.
 def expire_windows($now):
-    if (.entries | type) == "array" then
+    (if .stale == true then null else 0 end) as $used
+    | if (.entries | type) == "array" then
         .entries |= map(if (.resetAt // 0) > 0 and .resetAt <= $now
-            then .percentUsed = 0 | .resetAt = 0 else . end)
+            then .percentUsed = $used | .resetAt = 0 else . end)
     else . end;
 '
 
