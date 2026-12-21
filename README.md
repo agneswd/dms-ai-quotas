@@ -89,10 +89,10 @@ Sign in once with `claude`. The plugin then reads the usage data that Claude Cod
 
 The plugin asks the Claude usage API only when this data is likely out of date:
 
-- When the data is 5 minutes old and you used Claude Code after it.
-- When the data is 30 minutes old, to see usage from other devices and claude.ai.
+- One minute after you use Claude Code, if Claude Code did not refresh the data.
+- Every 15 minutes, to see usage from other devices and claude.ai.
 
-Claude Code uses the same API, so the plugin keeps its requests to a minimum. It asks at most once every 5 minutes. When a window resets, the plugin shows it as unused without a request.
+Claude Code uses the same API, so the plugin keeps its requests to a minimum. It asks at most once a minute. When a window resets, the plugin shows it as unused without a request.
 
 The API can block requests for up to an hour (HTTP 429). The popout then shows when the block ends and when the data was last updated. If a window resets while the data is stale, the plugin shows its usage as unknown.
 

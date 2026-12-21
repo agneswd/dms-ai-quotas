@@ -6,13 +6,13 @@
 #                sessions write it after each response. Free.
 #   oauth        This module's own request to api.anthropic.com/api/oauth/usage.
 #
-# The module asks the API only when the snapshots are likely out of date: five
-# minutes old after Claude Code was used (a transcript changed after the newest
-# snapshot), or 30 minutes old, to see use from other devices. It asks at most
-# once in five minutes and honors Retry-After on HTTP 429. Claude Code uses the
-# same endpoint, and its rate limit is strict and can last an hour.
+# The module asks the API only when the snapshots are likely out of date: one
+# minute after Claude Code was used (a transcript changed after the newest
+# snapshot), or every 15 minutes to see use from other devices. It asks at most
+# once a minute and honors Retry-After on HTTP 429. Claude Code uses the same
+# endpoint, so the module stays quiet when it is not needed.
 #
-# Snapshots that are twice that old are stale. While HTTP 429 blocks the module,
+# Data is stale after five minutes if Claude Code was used since, else after an hour. While HTTP 429 blocks the module,
 # stale data has retryAt, the time when the limit ends.
 #
 # A login or access error from the API shows until a newer snapshot arrives.
@@ -176,9 +176,9 @@ fetch_claude() {
     snapshots=$(claude_snapshots)
     newest=$(printf '%s' "$snapshots" | jq 'map(.captured_at) | max // 0 | floor')
     age=$((now - newest))
-    # Use only matters for data at least five minutes old, so skip the transcript scan before that.
+    # Use only matters for data at least a minute old, so skip the transcript scan before that.
     used=0
-    [ "$age" -lt 300 ] || ! claude_used_since "$newest" || used=1
+    [ "$age" -lt 60 ] || ! claude_used_since "$newest" || used=1
 
     retry_at=0 checked_at=0
     eval "$(jq -r '@sh "retry_at=\(.retry_at // 0 | floor) checked_at=\(.checked_at // 0 | floor)"' \
@@ -188,8 +188,8 @@ fetch_claude() {
     claude_error=""
     if [ -n "$access_token" ] &&
        [ "$now" -ge "$retry_at" ] &&
-       [ $((now - checked_at)) -ge 300 ] &&
-       { [ "$age" -ge 1800 ] || [ "$used" = 1 ]; }; then
+       [ $((now - checked_at)) -ge 60 ] &&
+       { [ "$age" -ge 900 ] || [ "$used" = 1 ]; }; then
         claude_poll_api
         [ -n "$claude_error" ] || {
             snapshots=$(claude_snapshots)
@@ -216,7 +216,7 @@ fetch_claude() {
     # line snapshot replaces its windows, because it has no model-scoped limits.
     data=$(printf '%s' "$snapshots" | jq -c --arg plan "$plan" --argjson now "$now" \
         --argjson limited_until "${limited_until:-0}" \
-        --argjson max_age "$([ "$used" = 1 ] && echo 600 || echo 3600)" "$AIQ_JQ_DEFS"'
+        --argjson max_age "$([ "$used" = 1 ] && echo 300 || echo 3600)" "$AIQ_JQ_DEFS"'
         select(length > 0)
         | map(. + {stale: ($now - .captured_at >= $max_age)} | expire_windows($now))
         | (map(select(.source != "native")) | max_by(.captured_at)) as $base
