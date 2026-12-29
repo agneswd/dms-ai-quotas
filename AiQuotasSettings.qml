@@ -11,7 +11,7 @@ PluginSettings {
         SectionTitle {
             text: I18n.tr("Providers")
             icon: "smart_toy"
-            showReset: claudeEnabled.isDirty || codexEnabled.isDirty || copilotEnabled.isDirty || openCodeEnabled.isDirty || zaiEnabled.isDirty || kimiEnabled.isDirty || deepSeekEnabled.isDirty || openRouterEnabled.isDirty || mistralEnabled.isDirty || grokEnabled.isDirty || antigravityEnabled.isDirty
+            showReset: claudeEnabled.isDirty || codexEnabled.isDirty || copilotEnabled.isDirty || openCodeEnabled.isDirty || zaiEnabled.isDirty || kimiEnabled.isDirty || deepSeekEnabled.isDirty || openRouterEnabled.isDirty || deftrouterEnabled.isDirty || mistralEnabled.isDirty || grokEnabled.isDirty || antigravityEnabled.isDirty
             onResetClicked: {
                 claudeEnabled.resetToDefault()
                 codexEnabled.resetToDefault()
@@ -21,6 +21,7 @@ PluginSettings {
                 kimiEnabled.resetToDefault()
                 deepSeekEnabled.resetToDefault()
                 openRouterEnabled.resetToDefault()
+                deftrouterEnabled.resetToDefault()
                 mistralEnabled.resetToDefault()
                 grokEnabled.resetToDefault()
                 antigravityEnabled.resetToDefault()
@@ -103,6 +104,16 @@ PluginSettings {
             label: I18n.tr("OpenRouter")
             description: I18n.tr("Show your OpenRouter account credit balance.")
             defaultValue: true
+        }
+
+        Separator {}
+
+        ToggleSettingPlus {
+            id: deftrouterEnabled
+            settingKey: "deftrouterEnabled"
+            label: I18n.tr("Deftrouter")
+            description: I18n.tr("Show the Credits this API key can spend after reservations.")
+            defaultValue: false
         }
 
         Separator {}
@@ -212,7 +223,7 @@ PluginSettings {
         SectionTitle {
             text: I18n.tr("Credentials")
             icon: "key"
-            showReset: openCodeApiKey.isDirty || zaiApiKey.isDirty || zaiRegion.isDirty || kimiApiKey.isDirty || deepSeekApiKey.isDirty || openRouterApiKey.isDirty || mistralApiKey.isDirty
+            showReset: openCodeApiKey.isDirty || zaiApiKey.isDirty || zaiRegion.isDirty || kimiApiKey.isDirty || deepSeekApiKey.isDirty || openRouterApiKey.isDirty || deftrouterApiKey.isDirty || mistralApiKey.isDirty
             onResetClicked: {
                 openCodeApiKey.resetToDefault()
                 zaiApiKey.resetToDefault()
@@ -220,6 +231,7 @@ PluginSettings {
                 kimiApiKey.resetToDefault()
                 deepSeekApiKey.resetToDefault()
                 openRouterApiKey.resetToDefault()
+                deftrouterApiKey.resetToDefault()
                 mistralApiKey.resetToDefault()
             }
         }
@@ -288,6 +300,16 @@ PluginSettings {
             label: I18n.tr("OpenRouter API Key")
             description: I18n.tr("Your API key from openrouter.ai/settings/keys.")
             placeholder: "sk-or-..."
+            defaultValue: ""
+        }
+
+        Separator {}
+
+        StringSettingPlus {
+            id: deftrouterApiKey
+            settingKey: "deftrouterApiKey"
+            label: I18n.tr("Deftrouter API Key")
+            description: I18n.tr("Leave empty to use DEFTROUTER_API_KEY or the keyring.")
             defaultValue: ""
         }
 

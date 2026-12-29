@@ -1,6 +1,6 @@
 # dms-ai-quotas
 
-Monitor Claude, Codex, GitHub Copilot, OpenCode Go, Z.ai, Kimi Code, DeepSeek, OpenRouter, Mistral, Grok, and Antigravity usage limits and balances in your [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) (DMS, formerly DankMaterialShell) bar.
+Monitor Claude, Codex, GitHub Copilot, OpenCode Go, Z.ai, Kimi Code, DeepSeek, OpenRouter, Deftrouter, Mistral, Grok, and Antigravity usage limits and balances in your [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) (DMS, formerly DankMaterialShell) bar.
 
 <p align="center">
   <img src="assets/screenshot.png" alt="AI Quotas bar pill and popout" width="560"/>
@@ -18,6 +18,7 @@ Monitor Claude, Codex, GitHub Copilot, OpenCode Go, Z.ai, Kimi Code, DeepSeek, O
 | **Kimi Code** | 5-hour, weekly, and monthly usage | API key, or the `kimi` login |
 | **DeepSeek API** | Balance, API availability, grants, and top-ups | API key |
 | **OpenRouter** | Remaining, purchased, and used credits | API key |
+| **Deftrouter** | Credits available to this key after pending jobs and spending limits | API key |
 | **Mistral** | Monthly API and Vibe Code budgets | API key, or Mistral Vibe login |
 | **Grok** | Weekly usage or on-demand spending cap | Local Grok login (`grok login`) |
 | **Antigravity** | Usage per model group | `agy` or T3 Code sign-in |
@@ -61,7 +62,7 @@ Then in DMS:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| Provider toggles | on | Show or hide each provider |
+| Provider toggles | on except Deftrouter | Show or hide each provider |
 | Refresh Interval | 60 s | How often to fetch data (30-300 s). Opening the popout also fetches, at most once every 20 s |
 | Show Reset Times | on | Show reset information in the popout |
 | Show Reset Countdown | off | Show a countdown instead of the reset date and time |
@@ -73,6 +74,7 @@ Then in DMS:
 | Kimi Code API Key | empty | Recommended. See [Kimi Code](#kimi-code) |
 | DeepSeek API Key | empty | From [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) |
 | OpenRouter API Key | empty | From [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) |
+| Deftrouter API Key | empty | Enable Deftrouter first. Leave empty to use `DEFTROUTER_API_KEY` or the keyring |
 | Mistral API Key | empty | From [admin.mistral.ai](https://admin.mistral.ai), or empty for Mistral Vibe |
 
 Use the pin button next to a limit in the popout to choose what the bar pill shows. If the pill has nothing to show, it shows a small robot icon.
@@ -140,6 +142,7 @@ A key can come from the freedesktop keyring, read at the moment of use, so it ne
 ```sh
 AIQ_VAULT_ZAI="service zai username quota"
 AIQ_VAULT_OPENROUTER="service openrouter username quota"
+AIQ_VAULT_DEFTROUTER="service deftrouter username quota"
 AIQ_VAULT_OPENCODE="service opencode username quota"
 AIQ_VAULT_KIMI="service kimi username quota"
 AIQ_VAULT_DEEPSEEK="service deepseek username quota"
@@ -208,6 +211,7 @@ providers/zai.sh          api.z.ai/api/monitor/usage/quota/limit
 providers/kimi.sh         api.kimi.com/coding/v1/usages
 providers/deepseek.sh     api.deepseek.com/user/balance
 providers/openrouter.sh   openrouter.ai/api/v1/credits
+providers/deftrouter.sh   api.deftrouter.com/v1/balance (AIQ_DEFTROUTER_ENABLED=1)
 providers/mistral.sh      api.mistral.ai/v1/billing/budget and /v1/billing/subscription
 providers/grok.sh         cli-chat-proxy.grok.com/v1/billing
 providers/antigravity.sh  daily-cloudcode-pa and cloudcode-pa retrieveUserQuotaSummary, agy statusLine snapshot

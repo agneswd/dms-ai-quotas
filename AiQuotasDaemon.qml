@@ -9,7 +9,7 @@ PluginComponent {
     pluginId: "aiQuotas"
 
     // Plugin settings passed to fetch-usage.sh as environment variables, never as
-    // arguments. Provider toggles default to on. Each value setting names the
+    // arguments. Only Deftrouter defaults to off. Each value setting names the
     // toggle of its provider, so a key goes only to a fetch of that provider.
     readonly property var toggleSettings: ({
         claudeEnabled: "AIQ_CLAUDE_ENABLED",
@@ -20,6 +20,7 @@ PluginComponent {
         kimiEnabled: "AIQ_KIMI_ENABLED",
         deepSeekEnabled: "AIQ_DEEPSEEK_ENABLED",
         openRouterEnabled: "AIQ_OPENROUTER_ENABLED",
+        deftrouterEnabled: "AIQ_DEFTROUTER_ENABLED",
         mistralEnabled: "AIQ_MISTRAL_ENABLED",
         grokEnabled: "AIQ_GROK_ENABLED",
         antigravityEnabled: "AIQ_ANTIGRAVITY_ENABLED"
@@ -31,6 +32,7 @@ PluginComponent {
         kimiApiKey: { env: "KIMI_API_KEY", toggle: "kimiEnabled" },
         deepSeekApiKey: { env: "DEEPSEEK_API_KEY", toggle: "deepSeekEnabled" },
         openRouterApiKey: { env: "OPENROUTER_API_KEY", toggle: "openRouterEnabled" },
+        deftrouterApiKey: { env: "DEFTROUTER_API_KEY", toggle: "deftrouterEnabled" },
         mistralApiKey: { env: "MISTRAL_API_KEY", toggle: "mistralEnabled" }
     })
 
@@ -64,12 +66,14 @@ PluginComponent {
     // value settings, so a local fetch gets none.
     function settingsEnvironment(localOnly) {
         var env = {}
-        for (var toggle in toggleSettings)
-            env[toggleSettings[toggle]] = pluginData[toggle] !== false ? "1" : "0"
+        for (var toggle in toggleSettings) {
+            var enabled = toggle === "deftrouterEnabled" ? pluginData[toggle] === true : pluginData[toggle] !== false
+            env[toggleSettings[toggle]] = enabled ? "1" : "0"
+        }
         if (localOnly) return env
         for (var setting in valueSettings) {
             var spec = valueSettings[setting]
-            if (pluginData[setting] && pluginData[spec.toggle] !== false)
+            if (pluginData[setting] && env[toggleSettings[spec.toggle]] === "1")
                 env[spec.env] = String(pluginData[setting])
         }
         return env

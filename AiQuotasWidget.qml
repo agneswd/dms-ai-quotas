@@ -46,6 +46,7 @@ PluginComponent {
         { id: "kimi", label: "Kimi", title: "Kimi Code", enabledKey: "kimiEnabled", kind: "limits", defaultPins: ["5h"], blockingWindows: ["5h", "Weekly", "Monthly"] },
         { id: "deepseek", label: "DeepSeek", title: "DeepSeek API balance", enabledKey: "deepSeekEnabled", kind: "balance", defaultPins: ["balance"], blockingWindows: [] },
         { id: "openrouter", label: "OpenRouter", title: "OpenRouter credit balance", enabledKey: "openRouterEnabled", kind: "balance", defaultPins: ["balance"], blockingWindows: [], lightMonochrome: true },
+        { id: "deftrouter", label: "Deftrouter", title: "Deftrouter available Credits", enabledKey: "deftrouterEnabled", kind: "balance", defaultPins: ["balance"], blockingWindows: [] },
         { id: "mistral", label: "Mistral", title: "Mistral", enabledKey: "mistralEnabled", kind: "limits", defaultPins: ["API"], blockingWindows: [] },
         { id: "grok", label: "Grok", title: "Grok", enabledKey: "grokEnabled", kind: "limits", defaultPins: ["Billing"], blockingWindows: [], monochrome: true },
         { id: "antigravity", label: "Antigravity", title: "Antigravity", enabledKey: "antigravityEnabled", kind: "limits", defaultPins: ["Gemini - 5 hour limit"], blockingWindows: [] }
@@ -150,11 +151,12 @@ PluginComponent {
 
     function providerEnabled(id) {
         var p = provider(id)
-        return p !== null && pluginData[p.enabledKey] !== false
+        if (!p) return false
+        return id === "deftrouter" ? pluginData[p.enabledKey] === true : pluginData[p.enabledKey] !== false
     }
 
     function enabledProviders() {
-        return providers.filter(function (p) { return pluginData[p.enabledKey] !== false })
+        return providers.filter(function (p) { return root.providerEnabled(p.id) })
     }
 
     function ensureSelectedProvider() {
@@ -271,13 +273,16 @@ PluginComponent {
         if (!data || data.status !== "ok") return []
         if (provider(id).kind === "balance") {
             return (data.balances || []).map(function (balance) {
+                // Fractional Credits can be the entire allowance left on a key.
+                var credits = balance.currency === "Credits"
+                var rounded = balance.total !== undefined ? (parseFloat(balance.total) || 0).toFixed(0) : "--"
                 return {
                     provider: id,
                     pinKey: "balance",
                     isBalance: true,
                     label: "Available balance",
-                    value: fmtMoney(balance.total, balance.currency),
-                    shortValue: balance.total !== undefined ? (parseFloat(balance.total) || 0).toFixed(0) : "--",
+                    value: credits ? balance.total + " Credits" : fmtMoney(balance.total, balance.currency),
+                    shortValue: credits ? balance.total : rounded,
                     details: balanceDetails(id, balance),
                     percentUsed: 0,
                     resetAt: 0

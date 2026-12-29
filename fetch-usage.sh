@@ -16,7 +16,9 @@
 set -u
 umask 077
 
-providers="claude codex copilot opencode zai kimi deepseek openrouter mistral grok antigravity"
+providers="claude codex copilot opencode zai kimi deepseek openrouter deftrouter mistral grok antigravity"
+# Require explicit opt-in even when the session already exports a key.
+: "${AIQ_DEFTROUTER_ENABLED:=0}"
 plugin_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cache="${CACHE_FILE:-${XDG_CACHE_HOME:-$HOME/.cache}/dms-ai-quotas/usage.json}"
 ttl="${AIQ_CACHE_TTL:-55}"
