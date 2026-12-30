@@ -9,7 +9,8 @@ set -eu
 # an API call on every refresh, a forced refresh that skips the API, one failed host
 # failing the result, an unreadable second answer dropping the first, a stale snapshot winning over a newer API answer, and tokens
 # or client secrets in process arguments or the cache. Also: the keyring entry of agy
-# 1.5.30 and newer not read, and an expired new entry hiding a valid old one.
+# 1.5.30 and newer not read, an expired new entry hiding a valid old one, and per-model
+# buckets without a window shown under one repeated name or with the wrong pool value.
 repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT HUP INT TERM
@@ -103,6 +104,20 @@ run_fetch 1 | jq -e '.antigravity.status == "ok"' >/dev/null
 test "$(grep -c 'FILE Authorization: Bearer fixture-keyring-token' "$requests")" = 2
 rm -f "$keyring.unified"
 
+# Some accounts get one bucket per model and effort level, without a window. Each model
+# family gets one entry, with the value of its most used bucket.
+MODELS_BODY=$(jq -cn '{groups: [{displayName: "All Models", buckets: [
+    {bucketId: "claude-opus-5-5-high", displayName: "Claude Opus", remainingFraction: 0.7},
+    {bucketId: "gpt-oss-120b-medium", displayName: "GPT-OSS", remainingFraction: 0.6},
+    {bucketId: "gemini-3.8-flash-low", displayName: "Flash (Low)", remainingFraction: 0.9},
+    {bucketId: "gemini-3.8-flash-high", displayName: "Flash (High)", remainingFraction: 0.8},
+    {bucketId: "gemini-3-flash", displayName: "Flash", remainingFraction: 1},
+    {bucketId: "gemini-3-1-pro-high", displayName: "Pro (High)", remainingFraction: 0.5},
+    {bucketId: "gemini-3.1-pro-low", displayName: "Pro (Low)", remainingFraction: 1}]}]}')
+DAILY_BODY=$MODELS_BODY PROD_BODY=$MODELS_BODY run_fetch 1 | jq -e '.antigravity.entries == [
+    {name: "Gemini Flash - Limit", percentUsed: 20, resetAt: 0},
+    {name: "Gemini Pro - Limit", percentUsed: 50, resetAt: 0},
+    {name: "Claude & GPT - Limit", percentUsed: 40, resetAt: 0}]' >/dev/null
 run_fetch 1 >/dev/null
 : > "$requests"
 
