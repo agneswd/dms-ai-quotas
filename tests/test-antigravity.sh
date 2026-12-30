@@ -8,7 +8,8 @@ set -eu
 # expired keyring token sent, a T3 Code sign-in not renewed or its project left out,
 # an API call on every refresh, a forced refresh that skips the API, one failed host
 # failing the result, an unreadable second answer dropping the first, a stale snapshot winning over a newer API answer, and tokens
-# or client secrets in process arguments or the cache.
+# or client secrets in process arguments or the cache. Also: the keyring entry of agy
+# 1.5.30 and newer not read, and an expired new entry hiding a valid old one.
 repo=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT HUP INT TERM
@@ -19,7 +20,10 @@ requests="$test_dir/requests.txt"
 
 cat > "$test_dir/bin/secret-tool" <<'EOF'
 #!/bin/sh
-cat "$AIQ_TEST_KEYRING" 2>/dev/null
+case "$*" in
+    "lookup service gemini username antigravity-unified") cat "$AIQ_TEST_KEYRING.unified" 2>/dev/null ;;
+    "lookup service gemini username antigravity") cat "$AIQ_TEST_KEYRING" 2>/dev/null ;;
+esac
 EOF
 # Logs each request: its arguments, then the header and body files it reads.
 cat > "$test_dir/bin/curl" <<'EOF'
@@ -88,9 +92,23 @@ test "$(grep -c 'User-Agent: antigravity/hub/' "$requests")" = 2
 grep -q 'FILE Authorization: Bearer fixture-keyring-token' "$requests"
 grep '^ARGS.*cloudcode-pa' "$requests" | grep -q -- '--data {}'
 
+# agy 1.5.30 and newer: the new entry wins, and an expired one falls back to the old one.
+jq '.token.access_token = "fixture-keyring-unified"' "$keyring" > "$keyring.unified"
+: > "$requests"
+run_fetch 1 | jq -e '.antigravity.status == "ok"' >/dev/null
+test "$(grep -c 'FILE Authorization: Bearer fixture-keyring-unified' "$requests")" = 2
+jq --arg expiry "$(iso $((now - 60)))" '.token.expiry = $expiry' "$keyring.unified" > "$keyring.tmp" && mv "$keyring.tmp" "$keyring.unified"
+: > "$requests"
+run_fetch 1 | jq -e '.antigravity.status == "ok"' >/dev/null
+test "$(grep -c 'FILE Authorization: Bearer fixture-keyring-token' "$requests")" = 2
+rm -f "$keyring.unified"
+
+run_fetch 1 >/dev/null
+: > "$requests"
+
 # Within a minute, an unforced refresh reuses the stored answer.
 run_fetch | jq -e '.antigravity.status == "ok" and (.antigravity.entries | length) == 5' >/dev/null
-test "$(calls)" = 2
+test "$(calls)" = 0
 
 # One failed host still gives a result.
 DAILY_HTTP=503 run_fetch 1 | jq -e '.antigravity.status == "ok" and .antigravity.entries[0].name == "Gemini - 5 hour limit"' >/dev/null

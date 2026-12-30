@@ -176,7 +176,7 @@ The plugin asks Google's `retrieveUserQuotaSummary` endpoint on `daily-cloudcode
 
 The access token comes from one of these sources:
 
-1. The `agy` keyring entry (`gemini` / `antigravity`), read with `secret-tool`. Only `agy` renews this token, so it expires one hour after `agy` last ran.
+1. The `agy` keyring entry (`gemini` / `antigravity-unified`, or `gemini` / `antigravity` before `agy` 1.5.30), read with `secret-tool`. Only `agy` renews this token, so it expires one hour after `agy` last ran.
 2. A T3 Code Antigravity sign-in in `~/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json`. This file has its own OAuth client, so the plugin renews a token from it. The renewed token stays in memory.
 
 Without a usable token, the plugin can read the snapshot that `antigravity-statusline.sh` saves on each `agy` turn. To use it, set the script as the `agy` status line command in `~/.gemini/antigravity-cli/settings.json`:

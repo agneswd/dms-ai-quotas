@@ -8,7 +8,8 @@
 #           ($ANTIGRAVITY_USAGE_FILE), for setups without a usable token.
 #
 # The access token comes from the agy keyring entry while it is valid; only agy
-# renews it. Otherwise it comes from a T3 Code Antigravity sign-in
+# renews it. Its username is antigravity-unified since agy 1.5.30, and antigravity
+# before. Otherwise the token comes from a T3 Code Antigravity sign-in
 # (~/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json), which
 # carries its own OAuth client, so this module renews a token from it in memory.
 #
@@ -44,14 +45,15 @@ ANTIGRAVITY_UA="antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=$(unam
 # Set access_token and project from the first usable sign-in. Returns 1 when none.
 antigravity_token() {
     project=""
-    keyring=$(aiq_secret_lookup service gemini username antigravity)
-    if [ -n "$keyring" ]; then
+    for username in antigravity-unified antigravity; do
+        keyring=$(aiq_secret_lookup service gemini username "$username")
+        [ -n "$keyring" ] || continue
         access_token=$(printf '%s' "$keyring" | jq -r '.token.access_token // empty' 2>/dev/null)
         expiry=$(printf '%s' "$keyring" | jq -r '.token.expiry // empty' 2>/dev/null)
         expires_at=0
         [ -z "$expiry" ] || expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
         [ -n "$access_token" ] && [ "$expires_at" -gt $((now + 60)) ] && return 0
-    fi
+    done
     for token_file in "$HOME"/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json; do
         [ -s "$token_file" ] || continue
         # The refresh request body holds the secret, so it goes in a private file.
