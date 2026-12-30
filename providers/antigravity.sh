@@ -8,35 +8,45 @@
 #           ($ANTIGRAVITY_USAGE_FILE), for setups without a usable token.
 #
 # The access token comes from the agy keyring entry while it is valid; only agy
-# renews it. Otherwise it comes from a T3 Code Antigravity sign-in
+# renews it. Its username is antigravity-unified since agy 1.5.30, and antigravity
+# before. Otherwise the token comes from a T3 Code Antigravity sign-in
 # (~/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json), which
 # carries its own OAuth client, so this module renews a token from it in memory.
 #
 # Env: ANTIGRAVITY_USAGE_FILE, ANTIGRAVITY_STATE_FILE
 
-# jq: one bucket {bucketId, window?, remainingFraction, resetAt} to an entry. The
-# name comes from the bucket ID, so the API and the status line agree.
+# jq: buckets {bucketId, window?, remainingFraction, resetAt} to entries. The names
+# come from the bucket IDs, so the API and the status line agree. Some accounts get a
+# bucket per model and effort level without a window, such as gemini-3.8-flash-low.
+# Models of a family share a pool, so buckets with the same name become one entry
+# with the most used value.
 ANTIGRAVITY_JQ_ENTRY='
 def clamp_pct01: if . < 0 then 0 elif . > 1 then 1 else . end;
 def family_rank:
     if . == "Gemini" then 0 elif . == "Gemini Argon" then 1
-    elif . == "Gemini Carbon" then 2 elif . == "Claude & GPT" then 3 else 4 end;
+    elif . == "Gemini Carbon" then 2 elif startswith("Gemini ") then 3
+    elif . == "Claude & GPT" then 4 else 5 end;
+def bucket_family:
+    sub("-(5h|weekly)$"; "")
+    | if . == "gemini" or startswith("gemini-") then
+          "Gemini" + ((capture("^gemini-[0-9.-]*(?<model>[a-z]+)").model
+              | " " + (.[:1] | ascii_upcase) + .[1:]) // "")
+      elif test("^(3p|claude|gpt)(-|$)") then "Claude & GPT"
+      else gsub("[-_]"; " ") end;
 def bucket_entry:
     .bucketId as $id
     | (.window // ($id | capture("-(?<w>5h|weekly)$").w) // "") as $window
-    | (if ($id | startswith("gemini-argon-")) then "Gemini Argon"
-       elif ($id | startswith("gemini-carbon-")) then "Gemini Carbon"
-       elif ($id | startswith("gemini-")) then "Gemini"
-       elif ($id | startswith("3p-")) then "Claude & GPT"
-       else ($id | sub("-(5h|weekly)$"; "") | gsub("[-_]"; " ")) end) as $family
+    | ($id | bucket_family) as $family
     | {
         name: ($family + " - "
             + (if $window == "5h" then "5 hour limit" elif $window == "weekly" then "Weekly limit" else "Limit" end)),
         percentUsed: ((1 - (.remainingFraction | clamp_pct01)) * 100 | round),
         resetAt: (.resetAt // 0),
-        rank: [($family | family_rank), (if $window == "5h" then 0 elif $window == "weekly" then 1 else 2 end), $id]
+        rank: [($family | family_rank), $family, (if $window == "5h" then 0 elif $window == "weekly" then 1 else 2 end)]
       };
-def entries_from_buckets: [.[] | bucket_entry] | sort_by(.rank) | map(del(.rank));
+def entries_from_buckets:
+    [.[] | bucket_entry] | group_by(.name) | map(max_by([.percentUsed, .resetAt]))
+    | sort_by(.rank) | map(del(.rank));
 '
 
 ANTIGRAVITY_UA="antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=$(uname -m | sed 's/^x86_64$/x64/; s/^aarch64$/arm64/'); cl=963137146)"
@@ -44,14 +54,15 @@ ANTIGRAVITY_UA="antigravity/hub/2.24.0 (aidev_client; os_type=linux; arch=$(unam
 # Set access_token and project from the first usable sign-in. Returns 1 when none.
 antigravity_token() {
     project=""
-    keyring=$(aiq_secret_lookup service gemini username antigravity)
-    if [ -n "$keyring" ]; then
+    for username in antigravity-unified antigravity; do
+        keyring=$(aiq_secret_lookup service gemini username "$username")
+        [ -n "$keyring" ] || continue
         access_token=$(printf '%s' "$keyring" | jq -r '.token.access_token // empty' 2>/dev/null)
         expiry=$(printf '%s' "$keyring" | jq -r '.token.expiry // empty' 2>/dev/null)
         expires_at=0
         [ -z "$expiry" ] || expires_at=$(date -d "$expiry" +%s 2>/dev/null || printf '0')
         [ -n "$access_token" ] && [ "$expires_at" -gt $((now + 60)) ] && return 0
-    fi
+    done
     for token_file in "$HOME"/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json; do
         [ -s "$token_file" ] || continue
         # The refresh request body holds the secret, so it goes in a private file.

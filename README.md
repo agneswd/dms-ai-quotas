@@ -174,9 +174,11 @@ Sign in with the Antigravity CLI (`agy`) or with Antigravity in T3 Code. No othe
 
 The plugin asks Google's `retrieveUserQuotaSummary` endpoint on `daily-cloudcode-pa.googleapis.com` and `cloudcode-pa.googleapis.com`, at most once a minute. The daily host meters personal accounts, so its value wins when both hosts report a bucket. Google answers only `agy`, so the request sends the `agy` User-Agent, as T3 Code does.
 
+Most accounts have a 5-hour and a weekly limit per model group. For some accounts, Google returns one value per model and effort level, without a window. The plugin then shows one limit per model family, such as Gemini Flash, with the most used value.
+
 The access token comes from one of these sources:
 
-1. The `agy` keyring entry (`gemini` / `antigravity`), read with `secret-tool`. Only `agy` renews this token, so it expires one hour after `agy` last ran.
+1. The `agy` keyring entry (`gemini` / `antigravity-unified`, or `gemini` / `antigravity` before `agy` 1.5.30), read with `secret-tool`. Only `agy` renews this token, so it expires one hour after `agy` last ran.
 2. A T3 Code Antigravity sign-in in `~/.t3/userdata/providers/antigravity/*/antigravity-acp/acp_token.json`. This file has its own OAuth client, so the plugin renews a token from it. The renewed token stays in memory.
 
 Without a usable token, the plugin can read the snapshot that `antigravity-statusline.sh` saves on each `agy` turn. To use it, set the script as the `agy` status line command in `~/.gemini/antigravity-cli/settings.json`:
