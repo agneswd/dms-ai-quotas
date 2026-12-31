@@ -14,6 +14,10 @@ PluginComponent {
     property bool showResetTime: pluginData.showResetTime !== false
     property bool showResetCountdown: pluginData.showResetCountdown === true
     property bool hideUnusedPins: pluginData.hideUnusedPins === true
+    // Bumped on a timer so a countdown in the bar or popout stays current.
+    property int clock: 0
+    readonly property bool displayUsed: displayMode === "used" || displayMode === "used-reset"
+    readonly property bool displayReset: displayMode === "remaining-reset" || displayMode === "used-reset"
     property string pluginDir: {
         var url = Qt.resolvedUrl(".")
         var path = url.toString()
@@ -23,7 +27,11 @@ PluginComponent {
 
     property var usageData: null
     // Rows the bar pill shows. Empty after a fetch means nothing to show.
-    readonly property var pillRows: usageData ? pillItems() : []
+    // clock is read so a reset countdown refreshes between fetches.
+    readonly property var pillRows: {
+        clock
+        return usageData ? pillItems() : []
+    }
     readonly property bool pillEmpty: usageData !== null && pillRows.length === 0
     property var pinState: ({})
     property string selectedProvider: "claude"
@@ -96,6 +104,13 @@ PluginComponent {
             var c = pluginService.loadPluginState("aiQuotas", "lastData", null)
             if (c) root.usageData = c
         } catch (e) {}
+    }
+
+    Timer {
+        interval: 30000
+        running: root.displayReset || root.showResetCountdown
+        repeat: true
+        onTriggered: root.clock++
     }
 
     Component.onCompleted: {
@@ -296,8 +311,8 @@ PluginComponent {
                 isBalance: false,
                 unknown: unknown,
                 label: limitLabel(id, entry),
-                value: unknown ? "Unknown" : pctStr(used),
-                shortValue: unknown ? "--" : Math.round(pctVal(used)) + "%",
+                value: unknown ? "Unknown" : withReset(pctStr(used), entry.resetAt || 0),
+                shortValue: unknown ? "--" : withReset(Math.round(pctVal(used)) + "%", entry.resetAt || 0),
                 details: limitDetails(id, entry),
                 percentUsed: used,
                 resetAt: entry.resetAt || 0
@@ -347,7 +362,8 @@ PluginComponent {
             })
             for (var j = 0; j < rows.length; j++) {
                 rows[j].separator = out.length > 0 && j === 0
-                if (blocked && !rows[j].isBalance) rows[j].shortValue = Math.round(pctVal(100)) + "%"
+                if (blocked && !rows[j].isBalance)
+                    rows[j].shortValue = withReset(Math.round(pctVal(100)) + "%", rows[j].resetAt)
                 out.push(rows[j])
             }
         }
@@ -442,6 +458,7 @@ PluginComponent {
     // --- Formatting ---
 
     function cdown(t) {
+        clock
         var d = t - Date.now() / 1000
         if (d <= 0) return "now"
         var days = Math.floor(d / 86400)
@@ -478,12 +495,18 @@ PluginComponent {
     }
 
     function pctVal(pct) {
-        return displayMode === "used" ? pct : 100 - pct
+        return displayUsed ? pct : 100 - pct
     }
 
     // Round to two decimals so values such as 35.09999999 read as 35.1.
     function pctStr(pct) {
-        return Math.round(pctVal(pct) * 100) / 100 + (displayMode === "used" ? "% used" : "% remaining")
+        return Math.round(pctVal(pct) * 100) / 100 + (displayUsed ? "% used" : "% remaining")
+    }
+
+    // Display modes that ask for the reset add the same countdown the popout uses.
+    function withReset(text, resetAt) {
+        if (!displayReset || !(resetAt > 0)) return text
+        return text + " - " + cdown(resetAt)
     }
 
     // --- Bar Pills ---
@@ -712,7 +735,10 @@ PluginComponent {
 
                 Repeater {
                     id: sectionRepeater
-                    model: root.providerSections(root.selectedProvider)
+                    model: {
+                        root.clock
+                        return root.providerSections(root.selectedProvider)
+                    }
                     delegate: StyledRect {
                         id: card
                         readonly property var section: modelData

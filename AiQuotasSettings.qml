@@ -189,10 +189,12 @@ PluginSettings {
             id: displayMode
             settingKey: "displayMode"
             label: I18n.tr("Display Mode")
-            description: I18n.tr("Show used or remaining percentage.")
+            description: I18n.tr("Show used or remaining percentage, with or without the time until reset.")
             options: [
                 { label: I18n.tr("Remaining (%)"), value: "remaining" },
-                { label: I18n.tr("Used (%)"), value: "used" }
+                { label: I18n.tr("Remaining (%) - Reset Countdown"), value: "remaining-reset" },
+                { label: I18n.tr("Used (%)"), value: "used" },
+                { label: I18n.tr("Used (%) - Reset Countdown"), value: "used-reset" }
             ]
             defaultValue: "remaining"
         }
