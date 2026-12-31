@@ -65,7 +65,7 @@ Then in DMS:
 | Refresh Interval | 60 s | How often to fetch data (30-300 s). Opening the popout also fetches, at most once every 20 s |
 | Show Reset Times | on | Show reset information in the popout |
 | Show Reset Countdown | off | Show a countdown instead of the reset date and time |
-| Display Mode | Remaining (%) | Show remaining or used percentages |
+| Display Mode | Remaining (%) | Show remaining or used percentages. The `- Reset Countdown` modes also show the time until that limit resets |
 | Hide Unused Pins | off | Leave a pinned limit out of the bar while it is at 0% used |
 | OpenCode Go API Key | empty | Optional. Overrides the key from `opencode /connect` |
 | Z.ai Coding Plan API Key | empty | Your GLM Coding Plan API key |
