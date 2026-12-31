@@ -223,7 +223,8 @@ PluginComponent {
         }
         if (id === "grok") {
             if (entry.kind === "on_demand") return "On-demand spending cap"
-            if (entry.kind === "plan") return "Weekly usage limit"
+            if (entry.kind === "plan")
+                return entry.period === "monthly" ? "Monthly usage limit" : "Weekly usage limit"
             return name
         }
         if (id === "opencode" && name === "Rolling") return "Rolling (5h)"

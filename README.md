@@ -113,6 +113,8 @@ If you already use a custom status line, merge the two `rate_limits` fields from
 
 Sign in with `codex login` and `grok login`. The plugin reads `CODEX_HOME/auth.json` (default `~/.codex/auth.json`) and `GROK_HOME/auth.json` (default `~/.grok/auth.json`).
 
+Grok Build 2 stores that login as a Cursor session (`cursor::session`). The plugin reads the plan usage from Cursor's dashboard service, the same source as `grok usage`. Older Grok logins still use the xAI billing endpoint.
+
 On each turn, Codex writes its current limits to its session files in `CODEX_HOME/sessions`. The plugin reads the newest one, so Codex usage shows a few seconds after a turn. The plugin asks the Codex usage API at most once a minute, or when a plugin setting changes.
 
 ### GitHub Copilot
@@ -211,7 +213,7 @@ providers/kimi.sh         api.kimi.com/coding/v1/usages
 providers/deepseek.sh     api.deepseek.com/user/balance
 providers/openrouter.sh   openrouter.ai/api/v1/credits
 providers/mistral.sh      api.mistral.ai/v1/billing/budget and /v1/billing/subscription
-providers/grok.sh         cli-chat-proxy.grok.com/v1/billing
+providers/grok.sh         api2.cursor.sh DashboardService for Grok Build 2, cli-chat-proxy.grok.com/v1/billing for older logins
 providers/antigravity.sh  daily-cloudcode-pa and cloudcode-pa retrieveUserQuotaSummary, agy statusLine snapshot
 ```
 
